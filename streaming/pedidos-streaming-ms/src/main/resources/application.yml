@@ -1,0 +1,48 @@
+spring:
+  application:
+    name: pedidos-streaming-ms
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP:localhost:9092}
+    consumer:
+      group-id: pedidos-streaming-group
+      auto-offset-reset: earliest
+      enable-auto-commit: true
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      properties:
+        # El default de kafka-clients 3.7 es sticky (sin key llena una particion por lote); ver README
+        partitioner.class: com.DSY1107.streaming.config.PedidoPartitioner
+    streams:
+      application-id: pedidos-pipeline-app
+      properties:
+        default.key.serde: org.apache.kafka.common.serialization.Serdes$StringSerde
+        spring.json.trusted.packages: "*"
+        # un JSON invalido en pedidos-eventos se loguea y se salta en vez de detener el pipeline
+        default.deserialization.exception.handler: org.apache.kafka.streams.errors.LogAndContinueExceptionHandler
+
+server:
+  port: 8092
+
+pedidos:
+  kafka:
+    topic: pedidos-particiones
+    admin:
+      timeout-segundos: 10
+  pipeline:
+    topic-entrada: pedidos-eventos
+    topic-alertas: pedidos-alertas
+    monto-minimo: 1000
+    monto-sospechoso: 1000000
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+logging:
+  level:
+    com.DSY1107.streaming: INFO
