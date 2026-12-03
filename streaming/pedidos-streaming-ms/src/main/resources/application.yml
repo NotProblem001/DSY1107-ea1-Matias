@@ -29,6 +29,8 @@ server:
 pedidos:
   kafka:
     topic: pedidos-particiones
+    admin:
+      timeout-segundos: 10
   pipeline:
     topic-entrada: pedidos-eventos
     topic-alertas: pedidos-alertas

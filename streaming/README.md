@@ -102,6 +102,27 @@ Sin key: 1→0, 2→1, 3→2, 4→0 (round-robin). Con key: `cliente-A` siempre 
 
 Nota: el consumidor lee las 3 particiones en paralelo, así que el **orden global** de las líneas puede mezclarse. Kafka solo garantiza el orden **dentro de una partición**, y justamente por eso se usa la key.
 
+## Administración de Kafka (API REST)
+
+`KafkaAdminController` (`/api/kafka/admin`) usa `AdminClient` para gestionar tópicos y consumer groups mientras la app corre, igual que `rabbit-admin-ms` para RabbitMQ. No reemplaza a `KafkaTopicConfig`, que sigue creando los tópicos al arrancar. `FiltroOrigen` también protege esta API: si `ORIGEN_SECRETO` está definido, exige el header `x-origen-secreto`.
+
+```bash
+A=http://localhost:8092/api/kafka/admin
+# crear (replicas debe ser <= cantidad de brokers: 1 en el docker-compose local; si no, 400)
+curl -X POST $A/topics -H "Content-Type: application/json" \
+  -d '{"nombre":"demo-admin","particiones":3,"replicas":1,"configuraciones":{"retention.ms":"60000"}}'
+curl $A/topics                          # sin internos (?incluirInternos=true muestra __consumer_offsets)
+curl $A/topics/demo-admin               # particiones, líder, ISR, offsets y config no-default
+curl -X PUT $A/topics/demo-admin -H "Content-Type: application/json" \
+  -d '{"configuraciones":{"cleanup.policy":"compact","retention.ms":null}}'   # null = volver al default
+curl -X DELETE $A/topics/demo-admin     # 204; repetirlo da 404
+curl $A/consumer-groups
+curl $A/consumer-groups/pedidos-streaming-group   # miembros, offsets y lag por partición
+curl -X DELETE $A/consumer-groups/<grupo>         # 409 si tiene consumidores activos
+```
+
+Errores: 400 validación o parámetros rechazados por Kafka, 404 tópico o grupo inexistente, 409 tópico duplicado o grupo activo, 503 si Kafka no responde en `pedidos.kafka.admin.timeout-segundos` (10 s).
+
 ## Docker (opcional)
 
 ```bash

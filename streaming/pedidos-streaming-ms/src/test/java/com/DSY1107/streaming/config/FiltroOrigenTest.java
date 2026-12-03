@@ -29,6 +29,7 @@ class FiltroOrigenTest {
 		assertEquals(403, status("s3cr3t", "/api/streaming/recibidos", null));
 		assertEquals(403, status("s3cr3t", "/api/streaming/recibidos", "otro"));
 		assertEquals(200, status("s3cr3t", "/api/streaming/recibidos", "s3cr3t"));
+		assertEquals(403, status("s3cr3t", "/api/kafka/admin/topics", null));
 	}
 
 	@Test
