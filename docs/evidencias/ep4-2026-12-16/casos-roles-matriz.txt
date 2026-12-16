@@ -1,0 +1,6 @@
+Rol (scopes)                 GET /datos  GET /pedidos  POST /pedidos  PUT /pedidos/{id}  DELETE /pedidos/{id}  firma alterada
+lector   (read)              HTTP 200    HTTP 200      HTTP 403       HTTP 403           HTTP 403              HTTP 401
+cliente  (read, write)       HTTP 200    HTTP 200      HTTP 201       HTTP 200           HTTP 204              -
+editor   (read, approve)     HTTP 200    HTTP 200      HTTP 403       HTTP 200           (pasa: 404)           -
+admin    (read,write,approve) HTTP 200   HTTP 200      HTTP 201       HTTP 200           HTTP 204              -
+Pedido inválido (sin datos o monto <= 0): HTTP 400  ·  id_token en vez de access token: HTTP 403  ·  pedidos de prueba eliminados al final

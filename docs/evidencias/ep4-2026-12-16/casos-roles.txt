@@ -20,3 +20,21 @@ Casos con token real de Cognito (2026-12-16) - API Gateway https://i1jiajhhc6.ex
   POST   /pedidos  {}                    500 -> BUG: corregido, ahora 400
   POST   /pedidos  {} (tras el fix)      400  (esperado 400)
   POST   /pedidos  monto -5              400  (esperado 400)
+== editor@pedidos360.com  grupo=editores  scope=pedidos/read pedidos/approve solicitudes/read solicitudes/approve openid profile email
+  GET    /datos                          200  (esperado 200)
+  GET    /pedidos                        200  (esperado 200)
+  GET    /pedidos/3                      200  (esperado 200)
+  POST   /pedidos                        403  (esperado 403, editor no tiene write)
+  PUT    /pedidos/3 (mismo estado)       200  (esperado 200, scope approve)
+  DELETE /pedidos/999999                 404  (pasa el gateway por approve; el backend no lo encuentra)
+== admin@pedidos360.com  grupo=administradores  scope=pedidos/read pedidos/write pedidos/approve (+ solicitudes/*) openid profile email
+  GET    /datos                          200  (esperado 200)
+  GET    /pedidos                        200  (esperado 200)
+  GET    /pedidos/1                      200  (esperado 200)
+  POST   /pedidos                        201  (esperado 201, creo id 5)
+  PUT    /pedidos/5                      200  (esperado 200)
+  DELETE /pedidos/5                      204  (esperado 204)
+  GET    /pedidos/5                      404  (esperado 404, ya no existe)
+  DELETE /pedidos/5                      404  (esperado 404)
+  POST   /pedidos {}                     400  (esperado 400)
+Estado final de la BD: pedidos 1, 2 y 3 (los de prueba 4 y 5 fueron eliminados)
