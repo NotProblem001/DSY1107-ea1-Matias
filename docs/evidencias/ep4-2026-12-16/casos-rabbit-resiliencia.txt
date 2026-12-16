@@ -1,0 +1,41 @@
+1. Routing exclusivo por routing key (topic)
+  [OK]  pedido.actualizado llega a notificaciones (pedido.#)
+  [OK]  tickets NO recibe pedido.actualizado (solo pedido.creado)
+  [OK]  documentos NO recibe eventos del topic (solo direct)
+2. Fanout: copia a todas las colas enlazadas, ignora la routing key
+  [OK]  exchange fanout creado (201)
+  [OK]  test.fan.a (enlazada) recibe (1)
+  [OK]  test.fan.b (enlazada) recibe (1)
+  [OK]  test.fan.c (sin binding) no recibe (0)
+3. Rechazo con requeue=true y requeue=false
+  [OK]  reject requeue=true: vuelve a la cola (1)
+  [OK]  reject requeue=true: no va a la DLQ (0)
+  [OK]  reject requeue=false: sale de la cola (0)
+  [OK]  reject requeue=false: llega a la DLQ (1)
+4. Expiracion por TTL -> DLQ
+  [OK]  test.ttl vacia tras 1.5 s de TTL (0)
+  [OK]  DLQ acumula rechazado + expirado (2)
+  [OK]  x-death.reason en la DLQ (expired,rejected)
+5. Durabilidad: reinicio de los 3 nodos
+  [OK]  50 mensajes persistentes antes del reinicio (50)
+  cluster disponible tras 6.3 s
+  [OK]  50 mensajes siguen tras el reinicio (50)
+  [OK]  DLQ conserva sus mensajes tras el reinicio (2)
+  [OK]  consumidores se reconectan solos y procesan
+  [OK]  nodos en ejecucion tras el reinicio (3)
+6. Carga: 2000 eventos CREADO concurrentes (20 en paralelo) => 6000 entregas
+  [OK]  eventos aceptados (HTTP 202) (2000)
+  ACK=6000 + DLQ=0 (motivos: )
+  [OK]  ninguna entrega perdida (ACK + DLQ) (6000)
+  [OK]  todas procesadas con ACK (ninguna por x-max-length/TTL) (6000)
+  [OK]  colas vaciadas (0/0/0)
+  [OK]  REJECT/NACK durante la prueba (0)
+  publicacion: 6.9 s -> 291 eventos/s
+  procesamiento total: 7.8 s -> 769 entregas/s
+  pico de mensajes en espera: 0
+  nodo rabbit@rabbitmq-1: memoria 169 MB (limite 9547 MB) alarma_mem=False alarma_disco=False sockets/fd=53
+  nodo rabbit@rabbitmq-2: memoria 177 MB (limite 9547 MB) alarma_mem=False alarma_disco=False sockets/fd=53
+  nodo rabbit@rabbitmq-3: memoria 177 MB (limite 9547 MB) alarma_mem=False alarma_disco=False sockets/fd=52
+  conexiones=2 canales=16 consumidores=21
+
+RESULTADO: todo OK

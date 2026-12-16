@@ -31,6 +31,7 @@ import org.apache.kafka.common.config.ConfigResource;
 import org.apache.kafka.common.errors.BrokerNotAvailableException;
 import org.apache.kafka.common.errors.GroupIdNotFoundException;
 import org.apache.kafka.common.errors.TimeoutException;
+import org.apache.kafka.common.errors.UnknownTopicOrPartitionException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -74,7 +75,26 @@ public class KafkaAdminService {
 		esperar(admin.createTopics(List.of(topico)).all());
 		log.info("[KAFKA-ADMIN] Topico creado: {} (particiones={}, replicas={}, configs={})",
 				req.nombre(), req.particiones(), req.replicas(), req.configuraciones());
-		return detalleTopico(req.nombre());
+		return detalleRecienCreado(req.nombre());
+	}
+
+	/** Con varios brokers la metadata del topico nuevo tarda en propagarse: reintenta hasta 5 s antes de responder 404. */
+	private TopicoDetalle detalleRecienCreado(String nombre) {
+		for (int intento = 1; ; intento++) {
+			try {
+				return detalleTopico(nombre);
+			} catch (UnknownTopicOrPartitionException e) {
+				if (intento == 10) {
+					throw e;
+				}
+				try {
+					Thread.sleep(500);
+				} catch (InterruptedException ie) {
+					Thread.currentThread().interrupt();
+					throw e;
+				}
+			}
+		}
 	}
 
 	public List<TopicoResumen> listarTopicos(boolean incluirInternos) {

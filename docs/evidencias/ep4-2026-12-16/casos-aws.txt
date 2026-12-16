@@ -1,0 +1,30 @@
+== API Gateway sin token / token invalido
+GET https://i1jiajhhc6.execute-api.us-east-1.amazonaws.com/publico/datos  -> 200
+GET https://i1jiajhhc6.execute-api.us-east-1.amazonaws.com/datos  -> 401
+GET https://i1jiajhhc6.execute-api.us-east-1.amazonaws.com/pedidos  -> 401
+GET https://i1jiajhhc6.execute-api.us-east-1.amazonaws.com/pedidos/1  -> 401
+POST https://i1jiajhhc6.execute-api.us-east-1.amazonaws.com/pedidos  -> 401
+PUT https://i1jiajhhc6.execute-api.us-east-1.amazonaws.com/pedidos/1  -> 401
+DELETE https://i1jiajhhc6.execute-api.us-east-1.amazonaws.com/pedidos/1  -> 401
+GET https://i1jiajhhc6.execute-api.us-east-1.amazonaws.com/pedidos (token basura) -> 000{"message":"Unauthorized"}401
+GET https://i1jiajhhc6.execute-api.us-east-1.amazonaws.com/pedidos (firma alterada) -> 000{"message":"Unauthorized"}401
+GET https://i1jiajhhc6.execute-api.us-east-1.amazonaws.com/ruta-inexistente  -> 404
+== CORS preflight desde Amplify
+HTTP/1.1 204 No Content
+access-control-allow-origin: https://main.d1yyol1q09itfn.amplifyapp.com
+access-control-allow-headers: authorization,content-type
+== Backend directo en ECS (valida JWT por su cuenta)
+GET http://3.92.70.17:8080/actuator/health                   -> 000
+GET http://3.92.70.17:8080/publico/datos                     -> 200
+GET http://3.92.70.17:8080/pedidos (sin token)               -> 401
+GET http://3.92.70.17:8080/pedidos (token basura)            -> 000401
+POST http://3.92.70.17:8080/pedidos (sin token)              -> 401
+== Frontend Amplify
+GET https://main.d1yyol1q09itfn.amplifyapp.com/              -> 200
+GET https://main.d1yyol1q09itfn.amplifyapp.com/config.json   -> 200
+<script type="module" crossorigin src="/assets/index-DfndIw54.js"
+== Cognito OIDC
+GET https://cognito-idp.us-east-1.amazonaws.com/us-east-1_Yc4AtFE2b/.well-known/openid-configuration  -> 200
+GET https://cognito-idp.us-east-1.amazonaws.com/us-east-1_Yc4AtFE2b/.well-known/jwks.json  -> 200
+GET https://dsy1107-matias-araos.auth.us-east-1.amazoncognito.com/oauth2/authorize?response_type=code&client_id=24betk5pns09eaflqlild1pr1v&redirect_uri=https://main.d1yyol1q09itfn.amplifyapp.com/&code_challenge=x&code_challenge_method=S256 (redirect_uri valido) -> 302
+GET https://dsy1107-matias-araos.auth.us-east-1.amazoncognito.com/oauth2/authorize?response_type=code&client_id=24betk5pns09eaflqlild1pr1v&redirect_uri=https://evil.example.com/ (redirect_uri NO registrado) -> 302
