@@ -1,0 +1,22 @@
+Casos con token real de Cognito (2026-12-16) - API Gateway https://i1jiajhhc6.execute-api.us-east-1.amazonaws.com
+== lector@pedidos360.com  grupo=lectores  scope=pedidos/read solicitudes/read openid profile email  alg=RS256
+  GET    /datos                          200  (esperado 200)
+  GET    /pedidos                        200  (esperado 200)
+  GET    /pedidos/1                      200  (esperado 200)
+  GET    /pedidos/999999                 404  (esperado 404, lo responde el backend)
+  POST   /pedidos                        403  (esperado 403, falta scope write)
+  PUT    /pedidos/1                      403  (esperado 403, falta write/approve)
+  DELETE /pedidos/1                      403  (esperado 403)
+  GET    /pedidos con firma alterada     401  (esperado 401)
+  GET    /pedidos con id_token           403  (esperado 403, el id_token no trae scopes)
+== cliente@pedidos360.com  grupo=clientes  scope=pedidos/read pedidos/write solicitudes/read solicitudes/write openid profile email
+  GET    /datos                          200  (esperado 200)
+  GET    /pedidos                        200  (esperado 200)
+  GET    /pedidos/1                      200  (esperado 200)
+  POST   /pedidos  (pedido valido)       201  (esperado 201, creo id 4)
+  GET    /pedidos/4                      200  (esperado 200)
+  PUT    /pedidos/4                      200  (esperado 200, scope write)
+  DELETE /pedidos/4                      204  (esperado 204, scope write)
+  POST   /pedidos  {}                    500 -> BUG: corregido, ahora 400
+  POST   /pedidos  {} (tras el fix)      400  (esperado 400)
+  POST   /pedidos  monto -5              400  (esperado 400)
