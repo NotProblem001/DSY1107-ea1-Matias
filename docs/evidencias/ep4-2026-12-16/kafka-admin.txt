@@ -1,0 +1,21 @@
+$ curl http://localhost:8092/api/kafka/admin/brokers
+[{"id":1,"host":"localhost","puerto":9092,"controlador":true},{"id":2,"host":"localhost","puerto":9093,"controlador":false},{"id":3,"host":"localhost","puerto":9094,"controlador":false}]
+$ curl -X POST http://localhost:8092/api/kafka/admin/topics -d '{"nombre":"demo-ep4","particiones":3,"replicas":3,"configuraciones":{"retention.ms":"60000"}}'
+{"nombre":"demo-ep4","interno":false,"particiones":[{"particion":0,"lider":1,"replicas":[1,2,3],"isr":[1,2,3],"offsetInicio":0,"offsetFin":0},{"particion":1,"lider":2,"replicas":[2,3,1],"isr":[2,3,1],"offsetInicio":0,"offsetFin":0
+HTTP 201
+$ curl -X PUT http://localhost:8092/api/kafka/admin/topics/demo-ep4 -d '{"particiones":4,"configuraciones":{"cleanup.policy":"compact","retention.ms":null}}'
+HTTP 200
+$ kafka-topics --describe --topic demo-ep4
+Topic: demo-ep4	TopicId: MBXW-lanT5GJ9TblZ_2NQw	PartitionCount: 4	ReplicationFactor: 3	Configs: min.insync.replicas=2,cleanup.policy=compact
+$ curl -X PUT http://localhost:8092/api/kafka/admin/brokers/1/config -d '{"configuraciones":{"log.retention.ms":"86400000"}}'
+HTTP 200
+$ kafka-configs --entity-type brokers --entity-name 1 --describe
+Dynamic configs for broker 1 are:
+  log.retention.ms=86400000 sensitive=false synonyms={DYNAMIC_BROKER_CONFIG:log.retention.ms=86400000, DEFAULT_CONFIG:log.retention.hours=168}
+$ curl -X POST http://localhost:8092/api/kafka/admin/topics -d '{"nombre":"x","particiones":1,"replicas":4}'
+{"status":400,"error":"Kafka rechazo los parametros","detalles":{"causa":"Replication factor: 4 larger than available brokers: 3."}}
+HTTP 400
+$ curl -X DELETE http://localhost:8092/api/kafka/admin/topics/demo-ep4
+HTTP 204
+$ curl -X DELETE http://localhost:8092/api/kafka/admin/topics/demo-ep4   (otra vez)
+HTTP 404

@@ -1,0 +1,29 @@
+$ aws ecs describe-services
+-----------------------------------------------------------------
+|                       DescribeServices                        |
++-------------------------------+---------+----------+----+-----+
+|  dsy1107-backend-matias-araos |  ACTIVE |  FARGATE |  1 |  1  |
++-------------------------------+---------+----------+----+-----+
+$ aws rds describe-db-instances
+-----------------------------------------------------------------------------------
+|                               DescribeDBInstances                               |
++-------------------------------+-----------+--------+--------------+-------------+
+|  dsy1107-pedidos-matias-araos |  postgres |  16.13 |  db.t3.micro |  available  |
++-------------------------------+-----------+--------+--------------+-------------+
+$ aws amplify list-apps / get-job
+-----------------------------------------------------------
+|                        ListApps                         |
++-----------------------+---------------------------------+
+|  dsy1107-Matias-Araos |  d1yyol1q09itfn.amplifyapp.com  |
++-----------------------+---------------------------------+
+--------------------------------------
+|              ListJobs              |
++------------------------------------+
+|  1                                 |
+|  SUCCEED                           |
+|  2026-12-16T04:23:33.140000-03:00  |
++------------------------------------+
+$ aws logs (backend en ECS conectado a RDS)
+2026-12-16T07:20:04.860Z  INFO 8 --- [backend-pedidos360] [           main] com.zaxxer.hikari.pool.HikariPool        : HikariPool-1 - Added connection org.postgresql.jdbc.PgConnection@56b704ea
+2026-12-16T07:20:25.153Z  INFO 8 --- [backend-pedidos360] [           main] c.D.cloudnative.CloudnativeApplication   : Started CloudnativeApplication in 46.003 seconds (process running for 49.59)
+2026-12-16T07:20:34.360Z  INFO 6 --- [backend-pedidos360] [           main] com.zaxxer.hikari.pool.HikariPool        : HikariPool-1 - Added connection org.postgresql.jdbc.PgConnection@278cb145

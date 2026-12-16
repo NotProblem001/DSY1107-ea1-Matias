@@ -1,0 +1,24 @@
+$ aws apigatewayv2 get-apis
+--------------------------------------------------------------------------------------------------------------
+|                                                   GetApis                                                  |
++---------------------------+-------------+-------+----------------------------------------------------------+
+|  api-manager-matias-araos |  i1jiajhhc6 |  HTTP |  https://i1jiajhhc6.execute-api.us-east-1.amazonaws.com  |
++---------------------------+-------------+-------+----------------------------------------------------------+
+$ aws apigatewayv2 get-routes
+-------------------------------------------------------------------------------------------------------------
+|                                                 GetRoutes                                                 |
++---------------------------+-------+-----------------------------------------------------------------------+
+|  DELETE /pedidos/{proxy+} |  JWT  |  pedidos/write,solicitudes/approve,solicitudes/write,pedidos/approve  |
+|  PUT /pedidos/{proxy+}    |  JWT  |  pedidos/write,solicitudes/approve,solicitudes/write,pedidos/approve  |
+|  GET /publico/datos       |  NONE |  -                                                                    |
+|  GET /pedidos             |  JWT  |  pedidos/read,solicitudes/read                                        |
+|  POST /pedidos            |  JWT  |  pedidos/write,solicitudes/write                                      |
+|  GET /pedidos/{proxy+}    |  JWT  |  pedidos/read,solicitudes/read                                        |
+|  GET /datos               |  JWT  |  openid                                                               |
++---------------------------+-------+-----------------------------------------------------------------------+
+$ aws apigatewayv2 get-authorizers
+- audience:
+  - 24betk5pns09eaflqlild1pr1v
+  issuer: https://cognito-idp.us-east-1.amazonaws.com/us-east-1_Yc4AtFE2b
+  nombre: cognito-jwt
+  tipo: JWT

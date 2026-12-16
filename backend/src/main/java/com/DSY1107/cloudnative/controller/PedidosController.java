@@ -44,6 +44,11 @@ public class PedidosController {
 
     @PostMapping
     public ResponseEntity<Pedido> crear(@RequestBody Pedido nuevoPedido) {
+        // Sin esto los campos NOT NULL llegan a la BD y el cliente recibe 500 en vez de 400
+        if (vacio(nuevoPedido.getClienteEmail()) || vacio(nuevoPedido.getDescripcion())
+                || nuevoPedido.getMonto() == null || nuevoPedido.getMonto() <= 0) {
+            return ResponseEntity.badRequest().build();
+        }
         if (nuevoPedido.getFechaCreacion() == null) {
             nuevoPedido.setFechaCreacion(LocalDateTime.now());
         }
@@ -88,5 +93,9 @@ public class PedidosController {
         }
         pedidoRepository.deleteById(id);
         return ResponseEntity.noContent().build();
+    }
+
+    private static boolean vacio(String valor) {
+        return valor == null || valor.isBlank();
     }
 }

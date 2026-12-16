@@ -1,0 +1,5 @@
+$ docker logs pedidos-mensajeria-ms | grep -E "DLQ|NACK|REJECT"
+2026-12-16T07:03:42 ERROR c.D.m.consumer.ConfirmacionManual: [NOTIFICACIONES] NACK -> DLQ tras 3 reintentos: NOTIFICACIONES: servicio externo no responde
+2026-12-16T07:03:42 ERROR c.D.mensajeria.consumer.dlq.DlqConsumer: [DLQ] cola=notificaciones.dlq origen=notificaciones.queue motivo=rejected veces=1 cuerpo={"pedidoId":102,"cl
+2026-12-16T07:03:48 ERROR c.D.m.consumer.ConfirmacionManual: [NOTIFICACIONES] REJECT -> DLQ: NOTIFICACIONES: datos del pedido no procesables
+2026-12-16T07:03:48 ERROR c.D.mensajeria.consumer.dlq.DlqConsumer: [DLQ] cola=notificaciones.dlq origen=notificaciones.queue motivo=rejected veces=1 cuerpo={"pedidoId":103,"cl

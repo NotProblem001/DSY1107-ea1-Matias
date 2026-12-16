@@ -1,0 +1,108 @@
+Evidencia API de administracion Kafka - pedidos-streaming-ms
+Fecha: 2026-12-03 17:22:19 -0300
+
+### Crear topico demo-admin (3 particiones, retention.ms=60000)
+$ curl -X POST http://localhost:8092/api/kafka/admin/topics -H Content-Type: application/json -d {"nombre":"demo-admin","particiones":3,"replicas":1,"configuraciones":{"retention.ms":"60000"}}
+HTTP 201
+{"nombre":"demo-admin","interno":false,"particiones":[{"particion":0,"lider":1,"replicas":[1],"isr":[1],"offsetInicio":0,"offsetFin":0},{"particion":1,"lider":1,"replicas":[1],"isr":[1],"offsetInicio":0,"offsetFin":0},{"particion":2,"lider":1,"replicas":[1],"isr":[1],"offsetInicio":0,"offsetFin":0}],"configuracion":{"retention.ms":"60000"}}
+
+### Crear topico duplicado -> 409
+$ curl -X POST http://localhost:8092/api/kafka/admin/topics -H Content-Type: application/json -d {"nombre":"demo-admin","particiones":3,"replicas":1}
+HTTP 409
+{"status":409,"error":"Topic 'demo-admin' already exists.","detalles":{}}
+
+### Replicas mayor que brokers -> 400
+$ curl -X POST http://localhost:8092/api/kafka/admin/topics -H Content-Type: application/json -d {"nombre":"demo-r3","particiones":1,"replicas":3}
+HTTP 400
+{"status":400,"error":"Kafka rechazo los parametros","detalles":{"causa":"Replication factor: 3 larger than available brokers: 1."}}
+
+### Configuracion invalida -> 400
+$ curl -X POST http://localhost:8092/api/kafka/admin/topics -H Content-Type: application/json -d {"nombre":"demo-cm","particiones":1,"replicas":1,"configuraciones":{"cleanup.policy":"nada"}}
+HTTP 400
+{"status":400,"error":"Kafka rechazo los parametros","detalles":{"causa":"Invalid value nada for configuration cleanup.policy: String must be one of: compact, delete"}}
+
+### Validacion del DTO (nombre interno, particiones 0) -> 400
+$ curl -X POST http://localhost:8092/api/kafka/admin/topics -H Content-Type: application/json -d {"nombre":"__hack","particiones":0,"replicas":1}
+HTTP 400
+{"status":400,"error":"Parametros invalidos","detalles":{"nombre":"solo letras, numeros, '.', '_' o '-' (1-249), sin prefijo reservado '__'","particiones":"debe ser mayor que 0"}}
+
+### Listar topicos (sin internos)
+$ curl http://localhost:8092/api/kafka/admin/topics
+HTTP 200
+[{"nombre":"demo-admin","particiones":3,"interno":false},{"nombre":"pedidos-alertas","particiones":3,"interno":false},{"nombre":"pedidos-eventos","particiones":3,"interno":false},{"nombre":"pedidos-particiones","particiones":3,"interno":false}]
+
+### Listar topicos con internos
+$ curl http://localhost:8092/api/kafka/admin/topics?incluirInternos=true
+HTTP 200
+[{"nombre":"__consumer_offsets","particiones":50,"interno":true},{"nombre":"demo-admin","particiones":3,"interno":false},{"nombre":"pedidos-alertas","particiones":3,"interno":false},{"nombre":"pedidos-eventos","particiones":3,"interno":false},{"nombre":"pedidos-particiones","particiones":3,"interno":false}]
+
+### Detalle de demo-admin (particiones, ISR, offsets, config)
+$ curl http://localhost:8092/api/kafka/admin/topics/demo-admin
+HTTP 200
+{"nombre":"demo-admin","interno":false,"particiones":[{"particion":0,"lider":1,"replicas":[1],"isr":[1],"offsetInicio":0,"offsetFin":12},{"particion":1,"lider":1,"replicas":[1],"isr":[1],"offsetInicio":0,"offsetFin":18},{"particion":2,"lider":1,"replicas":[1],"isr":[1],"offsetInicio":0,"offsetFin":0}],"configuracion":{"retention.ms":"60000"}}
+
+### Modificar config: cleanup.policy=compact, retention.ms=null (default)
+$ curl -X PUT http://localhost:8092/api/kafka/admin/topics/demo-admin -H Content-Type: application/json -d {"configuraciones":{"cleanup.policy":"compact","retention.ms":null}}
+HTTP 200
+{"nombre":"demo-admin","interno":false,"particiones":[{"particion":0,"lider":1,"replicas":[1],"isr":[1],"offsetInicio":0,"offsetFin":12},{"particion":1,"lider":1,"replicas":[1],"isr":[1],"offsetInicio":0,"offsetFin":18},{"particion":2,"lider":1,"replicas":[1],"isr":[1],"offsetInicio":0,"offsetFin":0}],"configuracion":{"cleanup.policy":"compact"}}
+
+### Modificar topico inexistente -> 404
+$ curl -X PUT http://localhost:8092/api/kafka/admin/topics/no-existe -H Content-Type: application/json -d {"configuraciones":{"cleanup.policy":"compact"}}
+HTTP 404
+{"status":404,"error":"This server does not host this topic-partition.","detalles":{}}
+
+### Detalle de pedidos-particiones (reparto del partitioner)
+$ curl http://localhost:8092/api/kafka/admin/topics/pedidos-particiones
+HTTP 200
+{"nombre":"pedidos-particiones","interno":false,"particiones":[{"particion":0,"lider":1,"replicas":[1],"isr":[1],"offsetInicio":12,"offsetFin":16},{"particion":1,"lider":1,"replicas":[1],"isr":[1],"offsetInicio":9,"offsetFin":12},{"particion":2,"lider":1,"replicas":[1],"isr":[1],"offsetInicio":6,"offsetFin":8}],"configuracion":{}}
+
+### Listar consumer groups
+$ curl http://localhost:8092/api/kafka/admin/consumer-groups
+HTTP 200
+[{"groupId":"grupo-evidencia","estado":"EMPTY"},{"groupId":"pedidos-alertas-visor","estado":"STABLE"},{"groupId":"pedidos-pipeline-app","estado":"STABLE"},{"groupId":"pedidos-streaming-group","estado":"STABLE"}]
+
+### Detalle grupo-evidencia (offsets y lag)
+$ curl http://localhost:8092/api/kafka/admin/consumer-groups/grupo-evidencia
+HTTP 200
+{"groupId":"grupo-evidencia","estado":"EMPTY","coordinador":1,"miembros":[],"offsets":[{"topico":"demo-admin","particion":0,"offsetConsumido":9,"offsetFin":12,"lag":3},{"topico":"demo-admin","particion":1,"offsetConsumido":0,"offsetFin":18,"lag":18},{"topico":"demo-admin","particion":2,"offsetConsumido":0,"offsetFin":0,"lag":0}],"lagTotal":21}
+
+### Detalle pedidos-streaming-group (activo)
+$ curl http://localhost:8092/api/kafka/admin/consumer-groups/pedidos-streaming-group
+HTTP 200
+{"groupId":"pedidos-streaming-group","estado":"STABLE","coordinador":1,"miembros":[{"memberId":"consumer-pedidos-streaming-group-1-710eae74-dd82-41a3-b772-966914133b07","clientId":"consumer-pedidos-streaming-group-1","host":"/172.19.0.1","asignaciones":["pedidos-particiones-0","pedidos-particiones-1","pedidos-particiones-2"]}],"offsets":[{"topico":"pedidos-particiones","particion":0,"offsetConsumido":16,"offsetFin":16,"lag":0},{"topico":"pedidos-particiones","particion":1,"offsetConsumido":12,"offsetFin":12,"lag":0},{"topico":"pedidos-particiones","particion":2,"offsetConsumido":8,"offsetFin":8,"lag":0}],"lagTotal":0}
+
+### Grupo inexistente -> 404
+$ curl http://localhost:8092/api/kafka/admin/consumer-groups/fantasma
+HTTP 404
+{"status":404,"error":"El consumer group 'fantasma' no existe","detalles":{}}
+
+### Eliminar grupo activo -> 409
+$ curl -X DELETE http://localhost:8092/api/kafka/admin/consumer-groups/pedidos-streaming-group
+HTTP 409
+{"status":409,"error":"The group is not empty.","detalles":{}}
+
+### Eliminar grupo-evidencia (sin consumidores) -> 204
+$ curl -X DELETE http://localhost:8092/api/kafka/admin/consumer-groups/grupo-evidencia
+HTTP 204
+
+
+### Detalle del grupo eliminado -> 404
+$ curl http://localhost:8092/api/kafka/admin/consumer-groups/grupo-evidencia
+HTTP 404
+{"status":404,"error":"El consumer group 'grupo-evidencia' no existe","detalles":{}}
+
+### Eliminar topico demo-admin -> 204
+$ curl -X DELETE http://localhost:8092/api/kafka/admin/topics/demo-admin
+HTTP 204
+
+
+### Eliminar demo-admin otra vez -> 404
+$ curl -X DELETE http://localhost:8092/api/kafka/admin/topics/demo-admin
+HTTP 404
+{"status":404,"error":"This server does not host this topic-partition.","detalles":{}}
+
+### Broker detenido -> 503 tras el timeout
+$ curl http://localhost:8092/api/kafka/admin/topics
+HTTP 503
+{"status":503,"error":"Kafka no responde","detalles":{}}
+

@@ -2,7 +2,7 @@
 
 Implementa la guía 3.2.1 *"Crear topic, productor y consumidor; offsets y particiones"* con el dominio Pedidos360:
 
-- Topic `pedidos-particiones` con **3 particiones** y **replication-factor 1** (lo crea el microservicio al arrancar, `KafkaTopicConfig`).
+- Topic `pedidos-particiones` con **3 particiones** y **replication-factor 3** (min.insync.replicas=2) (lo crea el microservicio al arrancar, `KafkaTopicConfig`).
 - **Productor** (`PedidoKafkaProducer`) que envía mensajes **sin key** y **con key**.
 - **Consumidor** (`PedidoKafkaConsumer`) que registra por cada mensaje: topic, partición, offset, key y value.
 
@@ -10,7 +10,7 @@ Está aislado de `messaging/` (RabbitMQ) y `backend/`: no comparte puertos ni re
 
 | Componente | Puerto |
 |---|---|
-| Kafka (host) | 9092 |
+| Kafka brokers (host) | 9092, 9093, 9094 |
 | Kafka-UI | 8085 |
 | pedidos-streaming-ms | 8092 |
 
@@ -22,10 +22,20 @@ Está aislado de `messaging/` (RabbitMQ) y `backend/`: no comparte puertos ni re
 - Detalle técnico: cuando el productor abre un lote nuevo, llama `partition()` **dos veces** para el mismo mensaje (vía `onNewBatch`, bug conocido KAFKA-9965, que también afecta al `RoundRobinPartitioner` de Kafka). `PedidoPartitioner.onNewBatch` retrocede el contador para que el round-robin no se salte particiones.
 - Las keys de `/demo` (`cliente-A`, `cliente-E`, `cliente-F`) se eligieron porque `murmur2 % 3` las reparte en particiones distintas (0, 1 y 2). Con `cliente-A/B/C/D` todas caen en la 0: el hash no promete repartir pocas keys de forma pareja.
 
+## Levantar y probar en 3 comandos
+
+```bash
+cd streaming && docker compose up -d                          # 3 Zookeeper + 3 brokers + Kafka-UI (~30 s)
+cd pedidos-streaming-ms && ./mvnw spring-boot:run             # otra terminal; listo cuando responde :8092/actuator/health
+bash streaming/scripts/prueba-casos-kafka.sh                  # desde la raíz del repo: 32 casos, debe terminar en "RESULTADO: todo OK"
+```
+
+La batería cubre crear, modificar y eliminar tópicos, configuración de brokers, productores y consumidores con y sin key, el pipeline, consumer groups y la caída de un broker y de un Zookeeper (los vuelve a levantar sola). Para bajar todo: `docker compose down` (agrega `-v` para borrar los datos).
+
 ## Pasos
 
 ```bash
-# 1. Infraestructura (Zookeeper + Kafka + Kafka-UI)
+# 1. Infraestructura (3 Zookeeper + 3 brokers Kafka + Kafka-UI)
 cd streaming
 docker compose up -d
 docker compose ps
@@ -57,25 +67,25 @@ Las respuestas son `202 Accepted`.
 
 ```bash
 # Crear el topic a mano (no hace falta si el microservicio ya arrancó)
-docker exec -it pedidos360-kafka kafka-topics --create \
-  --topic pedidos-particiones --partitions 3 --replication-factor 1 \
+docker exec -it pedidos360-kafka-1 kafka-topics --create \
+  --topic pedidos-particiones --partitions 3 --replication-factor 3 \
   --bootstrap-server localhost:9092
 
 # Describir: muestra las 3 particiones, su líder y sus réplicas
-docker exec -it pedidos360-kafka kafka-topics --describe \
+docker exec -it pedidos360-kafka-1 kafka-topics --describe \
   --topic pedidos-particiones --bootstrap-server localhost:9092
 
 # Listar topics
-docker exec -it pedidos360-kafka kafka-topics --list --bootstrap-server localhost:9092
+docker exec -it pedidos360-kafka-1 kafka-topics --list --bootstrap-server localhost:9092
 
 # Offsets y lag del grupo consumidor
-docker exec -it pedidos360-kafka kafka-consumer-groups --describe \
+docker exec -it pedidos360-kafka-1 kafka-consumer-groups --describe \
   --group pedidos-streaming-group --bootstrap-server localhost:9092
 ```
 
 ## Qué capturar como evidencia
 
-1. `kafka-topics --describe` (o Kafka-UI → Topics → `pedidos-particiones`): **PartitionCount 3, ReplicationFactor 1**.
+1. `kafka-topics --describe` (o Kafka-UI → Topics → `pedidos-particiones`): **PartitionCount 3, ReplicationFactor 3** (ISR 3 de 3).
 2. Log del microservicio después de `POST /demo`, líneas `RECIBIDO | ...`:
    - Los mensajes **sin key** (`key=null`) aparecen en las particiones **0, 1 y 2**.
    - Cada mensaje de **`cliente-A`** cae en la **misma partición**, y lo mismo pasa con `cliente-E` y `cliente-F`.
@@ -108,20 +118,25 @@ Nota: el consumidor lee las 3 particiones en paralelo, así que el **orden globa
 
 ```bash
 A=http://localhost:8092/api/kafka/admin
-# crear (replicas debe ser <= cantidad de brokers: 1 en el docker-compose local; si no, 400)
+# crear (replicas debe ser <= cantidad de brokers: 3 en el docker-compose local; si no, 400)
 curl -X POST $A/topics -H "Content-Type: application/json" \
-  -d '{"nombre":"demo-admin","particiones":3,"replicas":1,"configuraciones":{"retention.ms":"60000"}}'
+  -d '{"nombre":"demo-admin","particiones":3,"replicas":3,"configuraciones":{"retention.ms":"60000"}}'
 curl $A/topics                          # sin internos (?incluirInternos=true muestra __consumer_offsets)
 curl $A/topics/demo-admin               # particiones, líder, ISR, offsets y config no-default
 curl -X PUT $A/topics/demo-admin -H "Content-Type: application/json" \
   -d '{"configuraciones":{"cleanup.policy":"compact","retention.ms":null}}'   # null = volver al default
+curl -X PUT $A/topics/demo-admin -H "Content-Type: application/json" -d '{"particiones":5}'  # solo se pueden aumentar
 curl -X DELETE $A/topics/demo-admin     # 204; repetirlo da 404
+curl $A/brokers                         # los 3 brokers y cuál es el controlador
+curl $A/brokers/2/config                # configuración dinámica del broker 2
+curl -X PUT $A/brokers/2/config -H "Content-Type: application/json" \
+  -d '{"configuraciones":{"log.retention.ms":"86400000"}}'                  # null = volver al default
 curl $A/consumer-groups
 curl $A/consumer-groups/pedidos-streaming-group   # miembros, offsets y lag por partición
 curl -X DELETE $A/consumer-groups/<grupo>         # 409 si tiene consumidores activos
 ```
 
-Errores: 400 validación o parámetros rechazados por Kafka, 404 tópico o grupo inexistente, 409 tópico duplicado o grupo activo, 503 si Kafka no responde en `pedidos.kafka.admin.timeout-segundos` (10 s).
+Errores: 400 validación o parámetros rechazados por Kafka, 404 tópico, grupo o broker inexistente, 409 tópico duplicado o grupo activo, 503 si Kafka no responde en `pedidos.kafka.admin.timeout-segundos` (10 s).
 
 ## Docker (opcional)
 
@@ -129,7 +144,7 @@ Errores: 400 validación o parámetros rechazados por Kafka, 404 tópico o grupo
 cd streaming/pedidos-streaming-ms
 docker build -t pedidos-streaming-ms .
 docker run --rm -p 8092:8092 --network streaming_kafka_net \
-  -e KAFKA_BOOTSTRAP=kafka:29092 pedidos-streaming-ms
+  -e KAFKA_BOOTSTRAP=kafka-1:29092,kafka-2:29092,kafka-3:29092 pedidos-streaming-ms
 ```
 
 ---
@@ -148,8 +163,8 @@ pedidos-eventos ──► filter(monto >= 1000)       ── descarta montos irr
 
 | Topic | Rol | Particiones / réplicas | Mensaje |
 |---|---|---|---|
-| `pedidos-eventos` | entrada | 3 / 1 | `EventoPedido {cliente, monto, canal, timestamp}`, key = cliente |
-| `pedidos-alertas` | salida | 3 / 1 | `AlertaPedido {cliente, monto, motivo, severidad}` |
+| `pedidos-eventos` | entrada | 3 / 3 | `EventoPedido {cliente, monto, canal, timestamp}`, key = cliente |
+| `pedidos-alertas` | salida | 3 / 3 | `AlertaPedido {cliente, monto, motivo, severidad}` |
 
 Los umbrales y los nombres de topic se definen en `pedidos.pipeline.*` (`application.yml`). Si llega un JSON inválido a `pedidos-eventos`, se loguea y se salta (`LogAndContinueExceptionHandler`) en vez de detener el pipeline. **Tradeoff:** el mensaje inválido se descarta con solo un WARN en el log, y en producción eso puede esconder bugs. Lo correcto sería desviarlo a un topic de errores (DLQ), pero eso queda fuera de esta guía.
 
@@ -173,7 +188,7 @@ curl -X POST http://localhost:8092/api/pipeline/evento -H "Content-Type: applica
   -d '{"cliente":"carla","monto":500,"canal":"sucursal"}'   # ignorado: se filtra
 
 # Ver la salida
-docker exec pedidos360-kafka kafka-console-consumer --bootstrap-server localhost:9092 \
+docker exec pedidos360-kafka-1 kafka-console-consumer --bootstrap-server localhost:9092 \
   --topic pedidos-alertas --from-beginning --timeout-ms 10000
 ```
 
@@ -192,6 +207,6 @@ La **agregación del total por cliente** requiere estado: `groupByKey()` → `wi
 
 - **Local (Docker y mvnw):** Kafka, Kafka-UI y `pedidos-streaming-ms`. Es el entregable de la Unidad 3 y no tiene costo.
 - **AWS:** solo el backend, con el stack existente `terraform/` (API Gateway, ECS, Cognito, RDS).
-- El broker se configura por entorno con `KAFKA_BOOTSTRAP` (default `localhost:9092`; dentro de la red Docker, `kafka:29092`). El pipeline no depende del backend ni de Cognito.
+- El broker se configura por entorno con `KAFKA_BOOTSTRAP` (default `localhost:9092,localhost:9093,localhost:9094`; dentro de la red Docker, `kafka-1:29092,kafka-2:29092,kafka-3:29092`). El pipeline no depende del backend ni de Cognito.
 
 - `terraform-kafka/` es solo **IaC de paridad** con `terraform-rabbitmq/` (una EC2 con este compose). Se valida con `init` y `validate` (y `plan` si hay credenciales), pero **no se aplica**. Su README explica la limitación de `KAFKA_ADVERTISED_LISTENERS=localhost` para un uso remoto.

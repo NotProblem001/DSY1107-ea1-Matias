@@ -1,0 +1,23 @@
+
+================ 3. El API Manager valida JWT (rechaza invalidos, acepta validos, aplica scopes) ================
+GET /publico/datos sin token          -> 200
+GET /pedidos sin token                -> 401 {"message":"Unauthorized"}
+GET /pedidos token malformado         -> 401 {"message":"Unauthorized"}
+GET /pedidos firma alterada           -> 401 {"message":"Unauthorized"}
+--- lector@pedidos360.com  token=eyJraWQiOiJNVmJmZFhyM29hY...  scope: pedidos/read aws.cognito.signin.user.admin solicitudes/read  grupos: lectores
+    GET  /pedidos -> 200
+    GET  /datos   -> 403
+    POST /pedidos -> 403 {"message":"Forbidden"}
+--- cliente@pedidos360.com  token=eyJraWQiOiJNVmJmZFhyM29hY...  scope: pedidos/write pedidos/read aws.cognito.signin.user.admin solicitudes/write solicitudes/read  grupos: clientes
+    GET  /pedidos -> 200
+    GET  /datos   -> 403
+    POST /pedidos -> 201 {"id":6,"clienteEmail":"cliente@pedidos360.com","descripcion":"Evidencia informe cliente","monto":15990.0,"estado":"PENDIENTE","fechaCreacio
+--- editor@pedidos360.com  token=eyJraWQiOiJNVmJmZFhyM29hY...  scope: pedidos/read aws.cognito.signin.user.admin pedidos/approve solicitudes/approve solicitudes/read  grupos: editores
+    GET  /pedidos -> 200
+    GET  /datos   -> 403
+    POST /pedidos -> 403 {"message":"Forbidden"}
+--- admin@pedidos360.com  token=eyJraWQiOiJNVmJmZFhyM29hY...  scope: pedidos/write pedidos/read aws.cognito.signin.user.admin pedidos/approve solicitudes/write solicitudes/approve solicitudes/read  grupos: administradores
+    GET  /pedidos -> 200
+    GET  /datos   -> 403
+    POST /pedidos -> 201 {"id":7,"clienteEmail":"admin@pedidos360.com","descripcion":"Evidencia informe admin","monto":15990.0,"estado":"PENDIENTE","fechaCreacion":"
+

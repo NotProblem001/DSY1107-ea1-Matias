@@ -114,4 +114,14 @@ class CloudnativeApplicationTests {
                 .andExpect(jsonPath("$.autorizado").value(true))
                 .andExpect(jsonPath("$.indicadores.uf").exists());
     }
+
+    @Test
+    @WithMockUser(username = "cliente@pedidos360.com")
+    void testCrearPedidoInvalidoDevuelve400() throws Exception {
+        for (String cuerpo : new String[] {"{}", "{\"clienteEmail\":\"a@b.cl\",\"descripcion\":\" \",\"monto\":10}",
+                "{\"clienteEmail\":\"a@b.cl\",\"descripcion\":\"x\",\"monto\":-5}"}) {
+            mockMvc.perform(post("/pedidos").contentType(MediaType.APPLICATION_JSON).content(cuerpo))
+                    .andExpect(status().isBadRequest());
+        }
+    }
 }

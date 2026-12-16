@@ -109,4 +109,23 @@ class KafkaAdminControllerTest {
 		when(service.detalleGrupo("fantasma")).thenThrow(new GroupIdNotFoundException("no existe"));
 		mvc.perform(get("/api/kafka/admin/consumer-groups/fantasma")).andExpect(status().isNotFound());
 	}
+
+	@Test
+	void modificarSoloParticionesEsValido() throws Exception {
+		when(service.modificarTopico(any(), any())).thenReturn(new TopicoDetalle("demo", false, List.of(), Map.of()));
+		enviar(put("/api/kafka/admin/topics/demo"), "{\"particiones\":6}")
+				.andExpect(status().isOk());
+	}
+
+	@Test
+	void brokerInexistenteDa404() throws Exception {
+		when(service.configBroker(9)).thenThrow(new org.apache.kafka.common.errors.BrokerNotAvailableException("no existe"));
+		mvc.perform(get("/api/kafka/admin/brokers/9/config")).andExpect(status().isNotFound());
+	}
+
+	@Test
+	void modificarConfigBrokerSinClavesDa400() throws Exception {
+		enviar(put("/api/kafka/admin/brokers/1/config"), "{\"configuraciones\":{}}")
+				.andExpect(status().isBadRequest());
+	}
 }

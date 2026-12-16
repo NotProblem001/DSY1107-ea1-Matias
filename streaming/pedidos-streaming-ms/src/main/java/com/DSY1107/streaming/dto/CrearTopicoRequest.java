@@ -9,7 +9,7 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
 
 /**
- * @param replicas        debe ser menor o igual a la cantidad de brokers (1 en el docker-compose local)
+ * @param replicas        debe ser menor o igual a la cantidad de brokers (3 en el docker-compose local)
  * @param configuraciones opcionales, p. ej. retention.ms, cleanup.policy
  */
 public record CrearTopicoRequest(

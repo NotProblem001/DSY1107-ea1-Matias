@@ -1,0 +1,47 @@
+1. Administracion de topicos
+  [OK]   GET brokers                                              200
+  [OK]   GET topics                                               200
+  [OK]   POST crear casos-ep4 (3 part, 3 rep, retention 60s)      201
+  [OK]   POST crear duplicado                                     409
+  [OK]   POST replicas 4 con 3 brokers                            400
+  [OK]   POST nombre interno __x                                  400
+  [OK]   POST particiones 0                                       400
+  [OK]   POST configuracion inexistente                           400
+  [OK]   GET detalle casos-ep4                                    200
+  [OK]   PUT cleanup.policy=compact                               200
+  [OK]   PUT retention.ms=null (vuelve al default)                200
+  [OK]   PUT aumentar particiones a 5                             200
+  [OK]   PUT reducir particiones a 2                              400
+  [OK]   PUT sin cambios                                          400
+  [OK]   PUT topico inexistente                                   404
+     Topic: casos-ep4 TopicId: 9EcBPKQiQbCe6QMgF8x8UA PartitionCount: 5 ReplicationFactor: 3 Configs: min.insync.replicas=2,cleanup.policy=compact
+2. Configuracion de brokers
+  [OK]   GET config broker 2                                      200
+  [OK]   PUT broker 2 log.retention.ms=86400000                   200
+       log.retention.ms=86400000 sensitive=fa
+  [OK]   PUT broker 2 log.retention.ms=null (default)             200
+  [OK]   PUT configuracion estatica (broker.id)                   400
+  [OK]   GET broker 9 inexistente                                 404
+3. Productores y consumidores
+  [OK]   POST /api/streaming/demo (4 sin key + 5 con key)         202
+     recibidos: 9 | particiones por key: {'cliente-A': [0], 'cliente-E': [1], 'cliente-F': [2]}
+  [OK]   POST /api/pipeline/demo (normal, sospechoso, ignorado)   202
+     alertas para: ['cliente-sospechoso']
+4. Consumer groups
+  [OK]   GET consumer-groups                                      200
+  [OK]   GET detalle pedidos-streaming-group                      200
+     estado=STABLE miembros=1 lagTotal=0
+  [OK]   DELETE grupo con consumidores activos                    409
+  [OK]   GET grupo inexistente                                    404
+5. Tolerancia a fallos
+  [OK]   kafka-3 caido: GET brokers                               200
+     brokers vivos: [1, 2]
+  [OK]   kafka-3 caido: el productor sigue publicando             202
+      Topic: pedidos-particiones Partition: 0 Leader: 2 Replicas: 2,3,1 Isr: 1,2
+  [OK]   zookeeper-3 caido: crear topico casos-zk (3x3)           201
+6. Eliminacion
+  [OK]   DELETE casos-ep4                                         204
+  [OK]   DELETE casos-zk                                          204
+  [OK]   DELETE casos-ep4 otra vez                                404
+
+RESULTADO: todo OK

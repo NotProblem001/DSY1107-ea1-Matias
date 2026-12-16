@@ -17,6 +17,7 @@ import org.apache.kafka.clients.admin.ConfigEntry;
 import org.apache.kafka.clients.admin.ConsumerGroupDescription;
 import org.apache.kafka.clients.admin.ListOffsetsResult.ListOffsetsResultInfo;
 import org.apache.kafka.clients.admin.ListTopicsOptions;
+import org.apache.kafka.clients.admin.NewPartitions;
 import org.apache.kafka.clients.admin.NewTopic;
 import org.apache.kafka.clients.admin.OffsetSpec;
 import org.apache.kafka.clients.admin.TopicDescription;
@@ -27,17 +28,21 @@ import org.apache.kafka.common.KafkaFuture;
 import org.apache.kafka.common.Node;
 import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.config.ConfigResource;
+import org.apache.kafka.common.errors.BrokerNotAvailableException;
 import org.apache.kafka.common.errors.GroupIdNotFoundException;
 import org.apache.kafka.common.errors.TimeoutException;
+import org.apache.kafka.common.errors.UnknownTopicOrPartitionException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
+import com.DSY1107.streaming.dto.BrokerInfo;
 import com.DSY1107.streaming.dto.ConsumerGroupDetalle;
 import com.DSY1107.streaming.dto.ConsumerGroupResumen;
 import com.DSY1107.streaming.dto.CrearTopicoRequest;
 import com.DSY1107.streaming.dto.MiembroInfo;
+import com.DSY1107.streaming.dto.ModificarTopicoRequest;
 import com.DSY1107.streaming.dto.OffsetGrupo;
 import com.DSY1107.streaming.dto.ParticionInfo;
 import com.DSY1107.streaming.dto.TopicoDetalle;
@@ -70,7 +75,26 @@ public class KafkaAdminService {
 		esperar(admin.createTopics(List.of(topico)).all());
 		log.info("[KAFKA-ADMIN] Topico creado: {} (particiones={}, replicas={}, configs={})",
 				req.nombre(), req.particiones(), req.replicas(), req.configuraciones());
-		return detalleTopico(req.nombre());
+		return detalleRecienCreado(req.nombre());
+	}
+
+	/** Con varios brokers la metadata del topico nuevo tarda en propagarse: reintenta hasta 5 s antes de responder 404. */
+	private TopicoDetalle detalleRecienCreado(String nombre) {
+		for (int intento = 1; ; intento++) {
+			try {
+				return detalleTopico(nombre);
+			} catch (UnknownTopicOrPartitionException e) {
+				if (intento == 10) {
+					throw e;
+				}
+				try {
+					Thread.sleep(500);
+				} catch (InterruptedException ie) {
+					Thread.currentThread().interrupt();
+					throw e;
+				}
+			}
+		}
 	}
 
 	public List<TopicoResumen> listarTopicos(boolean incluirInternos) {
@@ -112,23 +136,66 @@ public class KafkaAdminService {
 		return new TopicoDetalle(nombre, desc.isInternal(), info, configuracion);
 	}
 
-	/** Valor null en el mapa = DELETE (vuelve al default del broker); el resto es SET. */
-	public TopicoDetalle modificarTopico(String nombre, Map<String, String> configuraciones) {
-		detalleTopico(nombre);
-		ConfigResource recurso = new ConfigResource(ConfigResource.Type.TOPIC, nombre);
-		List<AlterConfigOp> ops = configuraciones.entrySet().stream()
-				.map(e -> e.getValue() == null
-						? new AlterConfigOp(new ConfigEntry(e.getKey(), ""), AlterConfigOp.OpType.DELETE)
-						: new AlterConfigOp(new ConfigEntry(e.getKey(), e.getValue()), AlterConfigOp.OpType.SET))
-				.toList();
-		esperar(admin.incrementalAlterConfigs(Map.of(recurso, ops)).all());
-		log.info("[KAFKA-ADMIN] Topico modificado: {} (configs={})", nombre, configuraciones);
+	/** Aumenta particiones y/o cambia configs. Valor null en el mapa = DELETE (vuelve al default); el resto es SET. */
+	public TopicoDetalle modificarTopico(String nombre, ModificarTopicoRequest req) {
+		TopicoDetalle actual = detalleTopico(nombre);
+		if (req.particiones() != null && req.particiones() != actual.particiones().size()) {
+			esperar(admin.createPartitions(Map.of(nombre, NewPartitions.increaseTo(req.particiones()))).all());
+			log.info("[KAFKA-ADMIN] Topico {}: particiones {} -> {}", nombre, actual.particiones().size(), req.particiones());
+		}
+		if (req.configuraciones() != null && !req.configuraciones().isEmpty()) {
+			alterarConfigs(new ConfigResource(ConfigResource.Type.TOPIC, nombre), req.configuraciones());
+			log.info("[KAFKA-ADMIN] Topico modificado: {} (configs={})", nombre, req.configuraciones());
+		}
 		return detalleTopico(nombre);
 	}
 
 	public void eliminarTopico(String nombre) {
 		esperar(admin.deleteTopics(List.of(nombre)).all());
 		log.info("[KAFKA-ADMIN] Topico eliminado: {}", nombre);
+	}
+
+	// ---------- Brokers ----------
+
+	public List<BrokerInfo> listarBrokers() {
+		var cluster = admin.describeCluster();
+		Node controlador = esperar(cluster.controller());
+		return esperar(cluster.nodes()).stream()
+				.map(n -> new BrokerInfo(n.id(), n.host(), n.port(), controlador != null && n.id() == controlador.id()))
+				.sorted(Comparator.comparingInt(BrokerInfo::id))
+				.toList();
+	}
+
+	/** Configuracion efectiva del broker (todas las claves, con su valor actual). */
+	public Map<String, String> configBroker(int brokerId) {
+		ConfigResource recurso = brokerRecurso(brokerId);
+		Config config = esperar(admin.describeConfigs(List.of(recurso)).all()).get(recurso);
+		return config.entries().stream()
+				.collect(Collectors.toMap(ConfigEntry::name, e -> String.valueOf(e.value()), (a, b) -> a, TreeMap::new));
+	}
+
+	/** Solo las configs dinamicas (p. ej. log.retention.ms, message.max.bytes); las estaticas Kafka las rechaza con 400. */
+	public Map<String, String> modificarConfigBroker(int brokerId, Map<String, String> configuraciones) {
+		alterarConfigs(brokerRecurso(brokerId), configuraciones);
+		log.info("[KAFKA-ADMIN] Broker {} modificado (configs={})", brokerId, configuraciones);
+		return configBroker(brokerId);
+	}
+
+	private ConfigResource brokerRecurso(int brokerId) {
+		boolean existe = listarBrokers().stream().anyMatch(b -> b.id() == brokerId);
+		if (!existe) {
+			throw new BrokerNotAvailableException("El broker " + brokerId + " no existe en el cluster");
+		}
+		return new ConfigResource(ConfigResource.Type.BROKER, String.valueOf(brokerId));
+	}
+
+	private void alterarConfigs(ConfigResource recurso, Map<String, String> configuraciones) {
+		List<AlterConfigOp> ops = configuraciones.entrySet().stream()
+				.map(e -> e.getValue() == null
+						? new AlterConfigOp(new ConfigEntry(e.getKey(), ""), AlterConfigOp.OpType.DELETE)
+						: new AlterConfigOp(new ConfigEntry(e.getKey(), e.getValue()), AlterConfigOp.OpType.SET))
+				.toList();
+		esperar(admin.incrementalAlterConfigs(Map.of(recurso, ops)).all());
 	}
 
 	// ---------- Consumer groups ----------
