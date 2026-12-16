@@ -1,232 +1,159 @@
-# Pedidos360 · DSY1107 Experiencia de Aprendizaje 1 (RA1)
-> **Diseño y Despliegue de Solución Cloud Native: Sistema de Gestión de Pedidos con API Manager (AWS API Gateway HTTP v2) e Identity as a Service (Amazon Cognito + Lambda Pre-Token Generation V2)**
+# Pedidos360 · DSY1107 Desarrollo Cloud Native I
 
-Repositorio oficial para la **EA1** de la asignatura **Desarrollo Cloud Native I (DSY1107)**. Implementa una arquitectura perimetral desacoplada de extremo a extremo que gestiona, autentica, filtra y securitiza el consumo de APIs a través de estándares abiertos (**OAuth 2.0**, **OpenID Connect**, **PKCE**, **Cognito Scopes**, **JWT Authorizer** y **Spring Boot 3.3.4 con Java 21**).
+Sistema de pedidos distribuido con tres partes:
 
-> **EP3 / EP4 · Mensajería asíncrona con RabbitMQ:** clúster de 3 nodos, productores y consumidores con ACK manual y DLQ, microservicio administrador y despliegue en AWS. Ver [`docs/EP3_RABBITMQ.md`](docs/EP3_RABBITMQ.md) (código en `messaging/` y `terraform-rabbitmq/`).
+- **IDaaS y API Manager en AWS:** Cognito, API Gateway con JWT, backend Spring Boot en ECS, RDS PostgreSQL y frontend en Amplify.
+- **Mensajería asíncrona:** clúster RabbitMQ de 3 nodos con colas quorum y DLQ.
+- **Streaming:** Kafka con 3 Zookeeper, 3 brokers y Kafka-UI.
 
----
-
-## 1. Arquitectura de la Solución (Seguridad Perimetral RA1)
-
-```
-       ┌───────────────────────────────┐
-       │     Cliente SPA (React)       │
-       │    http://localhost:5173      │
-       │  o AWS Amplify Hosting (Web)  │
-       └──────────────┬────────────────┘
-                      │
-       1. OAuth2 Code Flow + PKCE (S256)
-                      │
-                      ▼
-       ┌───────────────────────────────┐
-       │      Amazon Cognito IDaaS     │
-       │   User Pool (Tier ESSENTIALS) │
-       │  Resource Server: "pedidos"   │
-       │  Grupos: lectores / clientes  │
-       │   editores / administradores  │
-       └──────────────┬────────────────┘
-                      │
-       2. Invoca Trigger Pre-Token V2
-                      ▼
-       ┌───────────────────────────────┐
-       │    user-token-ms (Lambda)     │
-       │ Inyecta scopes dinámicamente: │
-       │  - lectores -> solo lectura   │
-       │  - admin -> control total     │
-       └──────────────┬────────────────┘
-                      │
-       3. Retorna Access Token con claim 'scope'
-                      │
-                      ▼
-       ┌──────────────────────────────────────────────────┐
-       │     AWS API Gateway (HTTP API v2 - Perímetro)    │
-       │  - JWT Authorizer (Valida JWKS + Issuer + Aud)   │
-       │  - Scope Guards:                                 │
-       │      * GET  /publico/datos -> Libre (200 OK)     │
-       │      * GET  /datos         -> scope: openid      │
-       │      * GET  /pedidos       -> scope: pedidos/read│
-       │      * POST /pedidos       -> scope:pedidos/write│
-       └──────────────────────┬───────────────────────────┘
-                              │
-               4. Reenvío por HTTP Proxy
-                              ▼
-       ┌──────────────────────────────────────────────────┐
-       │        Backend Microservicio (Spring Boot)       │
-       │  - Java 21 LTS / Spring Boot 3.3.4               │
-       │  - OAuth2 Resource Server (Defensa en profundidad│
-       │  - Spring Data JPA (PostgreSQL / H2 in-memory)   │
-       │  - ECS Fargate (linux/amd64) en puerto 8080      │
-       └──────────────────────────────────────────────────┘
-```
-
-### Componentes Clave:
-
-1. **Identity as a Service (IDaaS) — Amazon Cognito:**
-   - **User Pool (`ESSENTIALS`):** Directorio de usuarios con inicio de sesión por correo y Hosted UI (`managed_login_version = 1`).
-   - **Resource Server (`pedidos`):**
-     * `pedidos/read`: Consultar pedidos.
-     * `pedidos/write`: Crear y modificar pedidos.
-   - **Grupos de Usuarios:**
-     * `lectores`: Acceso de solo lectura (`solicitudes/read`, `pedidos/read`).
-     * `clientes`: Acceso de lectura y creación (`solicitudes/write`, `pedidos/write`).
-     * `editores`: Acceso de lectura y aprobación (`solicitudes/approve`, `pedidos/approve`).
-     * `administradores`: Control total de negocio (`solicitudes` y `pedidos` con `read`, `write`, `approve`).
-   - **Microservicio Lambda Pre-Token Generation V2 (`user-token-ms`):**
-     * Inyecta dinámicamente los scopes en `claimsAndScopeOverrideDetails.accessTokenGeneration.scopesToAdd`.
-   - **Regla de Seguridad RA1:** Los scopes de negocio `pedidos/*` **NO** están configurados en el cliente de la SPA en Cognito para evitar que el frontend se auto-conceda scopes sin pasar por el trigger.
-
-2. **Perímetro de Seguridad — AWS API Gateway (HTTP API v2 - Scope Guard):**
-   - **JWT Authorizer:** Valida asimétricamente contra el JWKS del User Pool, verificando emisor (`issuer`) y audiencia (`client_id`).
-   - **CORS Estricto:** Habilitado para `http://localhost:5173` y la URL pública de Amplify (sin barra final), permitiendo métodos `GET, POST, PUT, DELETE, OPTIONS`.
-   - **Scope Guard Perimetral:**
-     * `GET /publico/datos`: Ruta pública de contraste (sin autorizador).
-     * `GET /datos`: Protegido con scope `openid`.
-     * `GET /pedidos` y `GET /pedidos/{proxy+}`: Protegidos con scope `pedidos/read`.
-     * `POST /pedidos`, `PUT /pedidos/{proxy+}`, `DELETE /pedidos/{proxy+}`: Protegidos con scope `pedidos/write`.
-
-3. **Backend Microservicio — Spring Boot 3.3.4 (Java 21):**
-   - **Persistencia Cloud:** Entidad `Pedido` (`id`, `clienteEmail`, `descripcion`, `monto`, `estado`, `fechaCreacion`) con Spring Data JPA.
-   - **Conectividad:** Configurada mediante `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD` (compatible con PostgreSQL / H2 in-memory).
-   - **Defensa en Profundidad:** `SecurityConfig.java` valida internamente el token mediante `spring-boot-starter-oauth2-resource-server`.
-   - **Endpoints REST:**
-     * `GET /pedidos`: Listar pedidos.
-     * `GET /pedidos/{id}`: Obtener pedido por ID.
-     * `POST /pedidos`: Crear pedido (retorna `201 Created`).
-     * `PUT /pedidos/{id}`: Actualizar pedido (retorna `200 OK`).
-     * `DELETE /pedidos/{id}`: Eliminar pedido (retorna `204 No Content`).
-     * `GET /publico/datos`: Ruta pública de contraste.
-     * `GET /datos`: Ruta protegida con indicadores del sistema.
-     * `GET /actuator/health`: Endpoint de salud para Fargate.
-
-4. **Frontend SPA — React + Vite:**
-   - Flujo OAuth2 + PKCE manual en `src/auth.js` y `src/pkce.js` (S256, sin librerías externas opacas).
-   - Inspector visual de JWT: ID Token (identidad) vs Access Token (scopes).
-   - CRUD completo de Pedidos interactivo.
-   - Consola de pruebas Scope Guard en vivo demostrando los estados HTTP 200, 201, 401 y 403.
+| Parte | Carpeta | Dónde corre | Guía |
+|---|---|---|---|
+| Backend, frontend, Cognito, API Gateway, RDS | `backend/`, `frontend/`, `terraform/`, `user-token-ms/` | AWS | esta página |
+| RabbitMQ (clúster de 3 nodos) | `messaging/` | Docker local | [`messaging/README.md`](messaging/README.md) |
+| Kafka (3 ZK + 3 brokers + Kafka-UI) | `streaming/` | Docker local | [`streaming/README.md`](streaming/README.md) |
+| Informe y presentación EP4 | `docs/entrega/` | — | evidencias en `docs/evidencias/ep4-2026-12-16/` |
 
 ---
 
-## 2. Estructura del Repositorio
+## Arranque rápido (día de la defensa)
 
+**Requisitos:**
+
+- Docker Desktop encendido, Node 22, Java 21 (para Kafka con `mvnw`) y Git Bash.
+- Para AWS, las credenciales vigentes del Learner Lab en `~/.aws/credentials`.
+
+Terraform y la AWS CLI no hacen falta en el equipo, porque corren dentro de `scripts/toolbox.sh`.
+
+### 1. AWS: comprobar que sigue arriba
+
+```bash
+curl -s -o /dev/null -w "%{http_code}\n" https://main.d1yyol1q09itfn.amplifyapp.com/                      # 200
+curl -s -o /dev/null -w "%{http_code}\n" https://i1jiajhhc6.execute-api.us-east-1.amazonaws.com/pedidos   # 401 (sin token)
 ```
-/
-├── .github/workflows/
-│   ├── backend_compile.yml     # Java 21 Temurin + ./mvnw clean test
-│   ├── backend_deploy.yml      # Build Docker amd64, push ECR, update ECS y reapunte API Gateway
-│   ├── frontend_compile.yml    # Node 22 + npm ci + npm run build (RUTA_BUILD: frontend/dist)
-│   ├── frontend_deploy.yml     # Inyección config.json y publicación en AWS Amplify
-│   └── user_token_ms_deploy.yml# node --test, zip, actualización Lambda y smoke test
-├── backend/                    # Microservicio Spring Boot (Java 21 LTS)
-│   ├── src/
-│   │   ├── main/java/com/DSY1107/cloudnative/
-│   │   │   ├── CloudnativeApplication.java
-│   │   │   ├── config/SecurityConfig.java
-│   │   │   ├── controller/DatosController.java
-│   │   │   ├── controller/PedidosController.java
-│   │   │   ├── model/Pedido.java
-│   │   │   └── repository/PedidoRepository.java
-│   │   └── test/java/com/DSY1107/cloudnative/
-│   │       └── CloudnativeApplicationTests.java
-│   ├── Dockerfile              # Multi-stage build linux/amd64 (JDK 21 -> JRE 21)
-│   ├── mvnw / mvnw.cmd         # Maven Wrapper
-│   └── pom.xml                 # Spring Boot 3.3.4, JPA, OAuth2 Resource Server, H2, PostgreSQL
-├── frontend/                   # SPA React + Vite
-│   ├── public/config.example.json
-│   ├── src/
-│   │   ├── api.js              # Cliente hacia API Gateway con diagnóstico
-│   │   ├── auth.js             # Flujo PKCE, canje /token y decodificación JWT
-│   │   ├── pkce.js             # Generador de verifier y challenge SHA-256
-│   │   ├── App.jsx             # UI modular (CRUD, consola Scope Guard e Inspector JWT)
-│   │   ├── main.jsx
-│   │   └── styles.css
-│   ├── index.html
-│   ├── package.json
-│   └── vite.config.js          # Puerto estricto 5173
-├── terraform/                  # Infraestructura como Código (AWS Academy Learner Lab)
-│   ├── versions.tf             # Provider AWS ~> 5.100 y archive ~> 2.4
-│   ├── variables.tf            # Variables parametrizables
-│   ├── cognito.tf              # User Pool ESSENTIALS, Resource Server pedidos, grupos y demo users
-│   ├── lambda.tf               # Lambda Pre-Token V2 (LabRole dinámico)
-│   ├── apigateway.tf           # HTTP API v2, JWT Authorizer y Scope Guards
-│   ├── amplify.tf              # Hosting WEB con regla custom de reescritura SPA
-│   ├── ecs.tf                  # ECR force_delete, ECS Cluster, Task Fargate 512/1024 y ruta 0.0.0.0/0
-│   └── outputs.tf              # Outputs consolidados sin duplicidad y bloques env_frontend
-├── user-token-ms/              # Lambda Pre-Token Generation V2
-│   ├── index.mjs               # Inyección de pedidos/read y pedidos/write
-│   └── test/index.test.mjs     # Pruebas unitarias nativas (node --test)
-├── scripts/                    # Scripts de ciclo de vida
-│   ├── config-frontend.sh      # Genera public/config.json
-│   ├── publicar-amplify.sh     # Publica zip en AWS Amplify
-│   └── publicar-ecs.sh         # Compila JAR, imagen Docker amd64 y reapunta API Gateway
-├── VERIFICACION_REPOSITORIO_EA1.md # Matriz de evaluación y comandos cURL
-└── README.md                   # Documentación oficial
+
+Si falla porque el lab se reinició, cambió la cuenta o vencieron las credenciales, ve a [Redesplegar AWS](#redesplegar-aws).
+
+### 2. RabbitMQ (~2 min)
+
+```bash
+cd messaging && docker compose --profile apps up -d --build --wait && bash scripts/prueba-e2e.sh
 ```
+
+Panel: http://localhost:15672 (`admin` / `admin123`).
+
+### 3. Kafka (~1 min, más el arranque del microservicio)
+
+```bash
+cd streaming && docker compose up -d
+cd pedidos-streaming-ms && ./mvnw spring-boot:run        # dejar corriendo en otra terminal
+bash streaming/scripts/prueba-casos-kafka.sh             # desde la raíz, con el microservicio arriba
+```
+
+Kafka-UI: http://localhost:8085.
+
+### 4. Login con cada rol
+
+Abre el frontend y pulsa **Iniciar sesión con Hosted UI**. Todas las cuentas usan la contraseña `Pedidos360!`. Para cambiar de rol, cierra la sesión y vuelve a entrar en la misma pestaña.
+
+| Usuario | Grupo | Scopes | Puede |
+|---|---|---|---|
+| `lector@pedidos360.com` | lectores | `pedidos/read` | solo leer (POST, PUT y DELETE dan 403) |
+| `cliente@pedidos360.com` | clientes | `read`, `write` | leer, crear, modificar y borrar |
+| `editor@pedidos360.com` | editores | `read`, `approve` | leer, modificar y borrar (POST da 403) |
+| `admin@pedidos360.com` | administradores | `read`, `write`, `approve` | todo |
 
 ---
 
-## 3. Matriz de Seguridad y Códigos HTTP Demostrables
+## Direcciones y puertos
 
-| Escenario | Método y Endpoint | Credenciales / Token | Código HTTP | Diagnóstico y Comportamiento |
-| :---: | :--- | :--- | :---: | :--- |
-| **1. Ruta Pública** | `GET /publico/datos` | Ninguno | **`200 OK`** | Acceso público sin autorizador (contraste). |
-| **2. Petición Anónima** | `GET /pedidos` | Ninguno | **`401 Unauthorized`** | Rechazada en el borde por JWT Authorizer de API Gateway. |
-| **3. Lectura Permitida** | `GET /pedidos` | Lector (`pedidos/read`) | **`200 OK`** | API Gateway valida scope `pedidos/read` y responde con pedidos. |
-| **4. Creación Permitida** | `POST /pedidos` | Admin (`pedidos/write`)| **`201 Created`** | API Gateway valida scope `pedidos/write` y backend persiste el pedido. |
-| **5. Intento Ilegal Lector**| `POST /pedidos` | Lector (solo `pedidos/read`)| **`403 Forbidden`** | **Prueba RA1:** Rechazada en el perímetro por Scope Guard (falta `pedidos/write`). |
-| **6. Eliminación Permitida**| `DELETE /pedidos/{id}`| Admin (`pedidos/write`)| **`204 No Content`**| Pedido eliminado exitosamente de la base de datos. |
+| Qué | Dirección |
+|---|---|
+| Frontend (Amplify) | https://main.d1yyol1q09itfn.amplifyapp.com |
+| API Gateway | https://i1jiajhhc6.execute-api.us-east-1.amazonaws.com |
+| Cognito | user pool `us-east-1_Yc4AtFE2b`; Hosted UI en `dsy1107-matias-araos.auth.us-east-1.amazoncognito.com` |
+| RabbitMQ Management | http://localhost:15672, :15673 y :15674 |
+| pedidos-mensajeria-ms / rabbit-admin-ms | http://localhost:8091 / http://localhost:8097 |
+| Kafka brokers | localhost:9092, 9093 y 9094 |
+| Kafka-UI | http://localhost:8085 |
+| pedidos-streaming-ms | http://localhost:8092 |
 
----
+Las direcciones de AWS cambian si se vuelve a crear la infraestructura. Las nuevas aparecen al final de `desplegar-aws.sh`. También se pueden ver con `./scripts/toolbox.sh terraform -chdir=terraform output`.
 
-## 4. Guía de Ejecución Local y Pruebas
+## Rutas de API Gateway
 
-### 4.1. Pruebas Unitarias del Microservicio Lambda Pre-Token V2
-```bash
-cd user-token-ms
-node --test
-```
-*Resultado: 6 pruebas unitarias exitosas (cobertura total de grupos y scopes).*
+| Ruta | Autorización | Scopes aceptados |
+|---|---|---|
+| `GET /publico/datos` | ninguna | — |
+| `GET /datos` | JWT | `openid` |
+| `GET /pedidos`, `GET /pedidos/{id}` | JWT | `pedidos/read` o `solicitudes/read` |
+| `POST /pedidos` | JWT | `pedidos/write` o `solicitudes/write` |
+| `PUT /pedidos/{id}`, `DELETE /pedidos/{id}` | JWT | `write` o `approve` |
 
-### 4.2. Compilación y Pruebas del Backend Spring Boot
-```bash
-cd backend
-./mvnw clean test
-```
-*Resultado: 7 pruebas de integración exitosas con MockMvc (CRUD de pedidos, seguridad interna y salud).*
+Respuestas esperadas:
 
-### 4.3. Compilación del Frontend React + Vite
-```bash
-cd frontend
-npm ci
-npm run build
-```
-*Resultado: Compilación limpia a `frontend/dist` sin errores sintácticos.*
+- **401:** sin token o con la firma alterada.
+- **403:** token válido, pero sin el scope de la ruta.
+- **400:** pedido inválido, sin datos o con monto menor o igual a 0.
 
-### 4.4. Despliegue de Infraestructura con Terraform
-```bash
-cd terraform
-terraform init
-terraform apply -auto-approve
-
-# Generar archivo de configuración local:
-terraform output -raw frontend_env > ../frontend/.env
-```
-
-### 4.5. Ejecución del Frontend en Local
-```bash
-cd frontend
-npm run dev
-```
-Abre en el navegador: `http://localhost:5173`
-
-> **Cuentas Demo Precargadas para Evaluación (Contraseña: `Pedidos360!`):**
-> - **Lector:** `lector@pedidos360.com` (Grupo: `lectores` &rarr; Scopes: `solicitudes/read`)
-> - **Cliente:** `cliente@pedidos360.com` (Grupo: `clientes` &rarr; Scopes: `solicitudes/read`, `solicitudes/write`)
-> - **Editor:** `editor@pedidos360.com` (Grupo: `editores` &rarr; Scopes: `solicitudes/read`, `solicitudes/approve`)
-> - *(Opcional Administrador:* `admin@pedidos360.com` *para control total).*
+El backend vuelve a validar el JWT en `SecurityConfig`, como defensa en profundidad.
 
 ---
 
-## 5. Verificación con Comandos cURL
+## Redesplegar AWS
 
-Revisa la guía completa con ejemplos paso a paso en [VERIFICACION_REPOSITORIO_EA1.md](file:///c:/Workspace/DSY1107-ea1-Matias/VERIFICACION_REPOSITORIO_EA1.md).
+Un solo script hace todo:
+
+- `terraform apply`;
+- la imagen del backend a ECR y ECS, y el reapunte de API Gateway;
+- el build y la publicación del frontend en Amplify, con su `config.json`.
+
+```bash
+./scripts/desplegar-aws.sh            # todo (~15 min; RDS es lo que más tarda). Terraform pide escribir "yes"
+./scripts/desplegar-aws.sh backend    # solo republicar el backend después de cambiar código
+./scripts/desplegar-aws.sh frontend   # solo republicar el frontend
+./scripts/desplegar-aws.sh destroy    # borrar todo al terminar el semestre
+```
+
+**Si la cuenta de AWS Academy cambió:** el `terraform/terraform.tfstate` local apunta a recursos de la cuenta anterior. Muévelo antes de desplegar:
+
+```bash
+mkdir -p .estado-anterior/$(date +%F) && mv terraform/terraform.tfstate* .estado-anterior/$(date +%F)/
+```
+
+## Pruebas automáticas
+
+```bash
+cd backend && ./mvnw test                                    # 11 tests
+cd messaging/pedidos-mensajeria-ms && ./mvnw test            # 9 tests
+cd messaging/rabbit-admin-ms && ./mvnw test                  # 10 tests
+cd streaming/pedidos-streaming-ms && ./mvnw test             # 19 tests
+cd frontend && npm ci && npm run build && npm test           # build + 5 tests
+cd user-token-ms && node --test                              # Lambda pre-token
+```
+
+GitHub Actions (`.github/workflows/`) compila el backend, el frontend y la mensajería en cada push.
+
+## Problemas comunes
+
+| Síntoma | Solución |
+|---|---|
+| `aws` o `terraform` fallan con un error TLS o de certificado | Ejecútalos con `./scripts/toolbox.sh ...`. El contenedor no pasa por el proxy TLS del equipo |
+| `ExpiredToken` o `InvalidClientTokenId` | Copia otra vez las credenciales del Learner Lab en `~/.aws/credentials` |
+| El frontend dice "No hay sesión activa" después de iniciar sesión | Iniciaste sesión en otra pestaña o en otro navegador. La sesión vive en el `sessionStorage` de esa pestaña |
+| `redirect_mismatch` en Cognito | La URL de Amplify cambió. Corre `./scripts/desplegar-aws.sh` para regenerar el cliente y el `config.json` |
+| `prueba-casos-kafka.sh` falla desde el primer caso | El microservicio no está arriba. Revisa `curl localhost:8092/actuator/health` |
+| Puerto ocupado (8092, 15672, 9092) | Usa `docker ps` y detén el contenedor o el proceso que lo ocupa |
+
+## Estructura
+
+```
+backend/            Spring Boot 3 (Java 21): CRUD de pedidos, JWT, JPA y eventos a RabbitMQ
+frontend/           React + Vite: login PKCE, CRUD y consola de pruebas por rol
+user-token-ms/      Lambda pre-token de Cognito: agrega scopes según el grupo
+terraform/          Cognito, Lambda, API Gateway, ECR, ECS, RDS y Amplify
+messaging/          docker-compose RabbitMQ (3 nodos) + pedidos-mensajeria-ms + rabbit-admin-ms
+streaming/          docker-compose Kafka (3 ZK + 3 brokers + Kafka-UI) + pedidos-streaming-ms
+terraform-rabbitmq/, terraform-kafka/   despliegue opcional de los clústeres en EC2
+scripts/            toolbox.sh, desplegar-aws.sh, publicar-ecs.sh, publicar-amplify.sh, config-frontend.sh
+docs/               diseño de RabbitMQ, informe y presentación EP4, evidencias
+```
