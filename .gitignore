@@ -52,3 +52,4 @@ terraform-kafka/.terraform/
 terraform-kafka/terraform.tfstate*
 terraform-kafka/.terraform.lock.hcl
 terraform-kafka/tfplan
+.estado-anterior/
