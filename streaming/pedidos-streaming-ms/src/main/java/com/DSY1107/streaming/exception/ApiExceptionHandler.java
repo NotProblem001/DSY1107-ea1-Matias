@@ -4,6 +4,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 import org.apache.kafka.common.KafkaException;
+import org.apache.kafka.common.errors.BrokerNotAvailableException;
 import org.apache.kafka.common.errors.GroupIdNotFoundException;
 import org.apache.kafka.common.errors.GroupNotEmptyException;
 import org.apache.kafka.common.errors.InvalidConfigurationException;
@@ -52,7 +53,7 @@ public class ApiExceptionHandler {
 		return responder(HttpStatus.BAD_REQUEST, "Cuerpo JSON invalido", Map.of());
 	}
 
-	@ExceptionHandler({UnknownTopicOrPartitionException.class, GroupIdNotFoundException.class})
+	@ExceptionHandler({UnknownTopicOrPartitionException.class, GroupIdNotFoundException.class, BrokerNotAvailableException.class})
 	ResponseEntity<ErrorRespuesta> noEncontrado(KafkaException ex) {
 		return responder(HttpStatus.NOT_FOUND, ex.getMessage(), Map.of());
 	}

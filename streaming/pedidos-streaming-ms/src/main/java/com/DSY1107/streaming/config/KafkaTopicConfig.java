@@ -17,7 +17,7 @@ public class KafkaTopicConfig {
 	public NewTopic pedidosParticionesTopic(@Value("${pedidos.kafka.topic}") String topic) {
 		return TopicBuilder.name(topic)
 				.partitions(3)
-				.replicas(1)
+				.replicas(3)
 				.build();
 	}
 
@@ -25,7 +25,7 @@ public class KafkaTopicConfig {
 	public NewTopic pedidosEventosTopic(@Value("${pedidos.pipeline.topic-entrada}") String topic) {
 		return TopicBuilder.name(topic)
 				.partitions(3)
-				.replicas(1)
+				.replicas(3)
 				.build();
 	}
 
@@ -33,7 +33,7 @@ public class KafkaTopicConfig {
 	public NewTopic pedidosAlertasTopic(@Value("${pedidos.pipeline.topic-alertas}") String topic) {
 		return TopicBuilder.name(topic)
 				.partitions(3)
-				.replicas(1)
+				.replicas(3)
 				.build();
 	}
 }

@@ -2,7 +2,7 @@
 
 Implementa la guía 3.2.1 *"Crear topic, productor y consumidor; offsets y particiones"* con el dominio Pedidos360:
 
-- Topic `pedidos-particiones` con **3 particiones** y **replication-factor 1** (lo crea el microservicio al arrancar, `KafkaTopicConfig`).
+- Topic `pedidos-particiones` con **3 particiones** y **replication-factor 3** (min.insync.replicas=2) (lo crea el microservicio al arrancar, `KafkaTopicConfig`).
 - **Productor** (`PedidoKafkaProducer`) que envía mensajes **sin key** y **con key**.
 - **Consumidor** (`PedidoKafkaConsumer`) que registra por cada mensaje: topic, partición, offset, key y value.
 
@@ -10,7 +10,7 @@ Está aislado de `messaging/` (RabbitMQ) y `backend/`: no comparte puertos ni re
 
 | Componente | Puerto |
 |---|---|
-| Kafka (host) | 9092 |
+| Kafka brokers (host) | 9092, 9093, 9094 |
 | Kafka-UI | 8085 |
 | pedidos-streaming-ms | 8092 |
 
@@ -25,7 +25,7 @@ Está aislado de `messaging/` (RabbitMQ) y `backend/`: no comparte puertos ni re
 ## Pasos
 
 ```bash
-# 1. Infraestructura (Zookeeper + Kafka + Kafka-UI)
+# 1. Infraestructura (3 Zookeeper + 3 brokers Kafka + Kafka-UI)
 cd streaming
 docker compose up -d
 docker compose ps
@@ -57,19 +57,19 @@ Las respuestas son `202 Accepted`.
 
 ```bash
 # Crear el topic a mano (no hace falta si el microservicio ya arrancó)
-docker exec -it pedidos360-kafka kafka-topics --create \
+docker exec -it pedidos360-kafka-1 kafka-topics --create \
   --topic pedidos-particiones --partitions 3 --replication-factor 1 \
   --bootstrap-server localhost:9092
 
 # Describir: muestra las 3 particiones, su líder y sus réplicas
-docker exec -it pedidos360-kafka kafka-topics --describe \
+docker exec -it pedidos360-kafka-1 kafka-topics --describe \
   --topic pedidos-particiones --bootstrap-server localhost:9092
 
 # Listar topics
-docker exec -it pedidos360-kafka kafka-topics --list --bootstrap-server localhost:9092
+docker exec -it pedidos360-kafka-1 kafka-topics --list --bootstrap-server localhost:9092
 
 # Offsets y lag del grupo consumidor
-docker exec -it pedidos360-kafka kafka-consumer-groups --describe \
+docker exec -it pedidos360-kafka-1 kafka-consumer-groups --describe \
   --group pedidos-streaming-group --bootstrap-server localhost:9092
 ```
 
@@ -108,9 +108,9 @@ Nota: el consumidor lee las 3 particiones en paralelo, así que el **orden globa
 
 ```bash
 A=http://localhost:8092/api/kafka/admin
-# crear (replicas debe ser <= cantidad de brokers: 1 en el docker-compose local; si no, 400)
+# crear (replicas debe ser <= cantidad de brokers: 3 en el docker-compose local; si no, 400)
 curl -X POST $A/topics -H "Content-Type: application/json" \
-  -d '{"nombre":"demo-admin","particiones":3,"replicas":1,"configuraciones":{"retention.ms":"60000"}}'
+  -d '{"nombre":"demo-admin","particiones":3,"replicas":3,"configuraciones":{"retention.ms":"60000"}}'
 curl $A/topics                          # sin internos (?incluirInternos=true muestra __consumer_offsets)
 curl $A/topics/demo-admin               # particiones, líder, ISR, offsets y config no-default
 curl -X PUT $A/topics/demo-admin -H "Content-Type: application/json" \
@@ -129,7 +129,7 @@ Errores: 400 validación o parámetros rechazados por Kafka, 404 tópico o grupo
 cd streaming/pedidos-streaming-ms
 docker build -t pedidos-streaming-ms .
 docker run --rm -p 8092:8092 --network streaming_kafka_net \
-  -e KAFKA_BOOTSTRAP=kafka:29092 pedidos-streaming-ms
+  -e KAFKA_BOOTSTRAP=kafka-1:29092,kafka-2:29092,kafka-3:29092 pedidos-streaming-ms
 ```
 
 ---
@@ -173,7 +173,7 @@ curl -X POST http://localhost:8092/api/pipeline/evento -H "Content-Type: applica
   -d '{"cliente":"carla","monto":500,"canal":"sucursal"}'   # ignorado: se filtra
 
 # Ver la salida
-docker exec pedidos360-kafka kafka-console-consumer --bootstrap-server localhost:9092 \
+docker exec pedidos360-kafka-1 kafka-console-consumer --bootstrap-server localhost:9092 \
   --topic pedidos-alertas --from-beginning --timeout-ms 10000
 ```
 
@@ -192,6 +192,6 @@ La **agregación del total por cliente** requiere estado: `groupByKey()` → `wi
 
 - **Local (Docker y mvnw):** Kafka, Kafka-UI y `pedidos-streaming-ms`. Es el entregable de la Unidad 3 y no tiene costo.
 - **AWS:** solo el backend, con el stack existente `terraform/` (API Gateway, ECS, Cognito, RDS).
-- El broker se configura por entorno con `KAFKA_BOOTSTRAP` (default `localhost:9092`; dentro de la red Docker, `kafka:29092`). El pipeline no depende del backend ni de Cognito.
+- El broker se configura por entorno con `KAFKA_BOOTSTRAP` (default `localhost:9092`; dentro de la red Docker, `kafka-1:29092,kafka-2:29092,kafka-3:29092`). El pipeline no depende del backend ni de Cognito.
 
 - `terraform-kafka/` es solo **IaC de paridad** con `terraform-rabbitmq/` (una EC2 con este compose). Se valida con `init` y `validate` (y `plan` si hay credenciales), pero **no se aplica**. Su README explica la limitación de `KAFKA_ADVERTISED_LISTENERS=localhost` para un uso remoto.

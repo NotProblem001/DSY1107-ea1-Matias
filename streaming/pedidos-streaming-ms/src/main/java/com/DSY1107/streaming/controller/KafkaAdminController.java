@@ -1,6 +1,7 @@
 package com.DSY1107.streaming.controller;
 
 import java.util.List;
+import java.util.Map;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -14,9 +15,11 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.DSY1107.streaming.dto.BrokerInfo;
 import com.DSY1107.streaming.dto.ConsumerGroupDetalle;
 import com.DSY1107.streaming.dto.ConsumerGroupResumen;
 import com.DSY1107.streaming.dto.CrearTopicoRequest;
+import com.DSY1107.streaming.dto.ModificarConfigRequest;
 import com.DSY1107.streaming.dto.ModificarTopicoRequest;
 import com.DSY1107.streaming.dto.Nombres;
 import com.DSY1107.streaming.dto.TopicoDetalle;
@@ -34,8 +37,11 @@ import jakarta.validation.constraints.Pattern;
  * POST   /api/kafka/admin/topics                    crea topico (particiones, replicas, configs opcionales)
  * GET    /api/kafka/admin/topics?incluirInternos=   lista topicos (internos ocultos por defecto)
  * GET    /api/kafka/admin/topics/{nombre}           particiones, configuracion y offsets
- * PUT    /api/kafka/admin/topics/{nombre}           modifica configuracion (valor null = default)
+ * PUT    /api/kafka/admin/topics/{nombre}           modifica configuracion (valor null = default) y/o aumenta particiones
  * DELETE /api/kafka/admin/topics/{nombre}           elimina el topico
+ * GET    /api/kafka/admin/brokers                   brokers del cluster y cual es el controlador
+ * GET    /api/kafka/admin/brokers/{id}/config       configuracion efectiva del broker
+ * PUT    /api/kafka/admin/brokers/{id}/config       modifica configuracion dinamica del broker (null = default)
  * GET    /api/kafka/admin/consumer-groups           lista consumer groups
  * GET    /api/kafka/admin/consumer-groups/{id}      miembros, offsets y lag
  * DELETE /api/kafka/admin/consumer-groups/{id}      elimina (solo si no tiene consumidores activos)
@@ -72,13 +78,30 @@ public class KafkaAdminController {
 	public TopicoDetalle modificarTopico(
 			@PathVariable @Pattern(regexp = Nombres.PATRON, message = Nombres.MENSAJE) String nombre,
 			@Valid @RequestBody ModificarTopicoRequest req) {
-		return service.modificarTopico(nombre, req.configuraciones());
+		return service.modificarTopico(nombre, req);
 	}
 
 	@DeleteMapping("/topics/{nombre}")
 	public ResponseEntity<Void> eliminarTopico(@PathVariable @Pattern(regexp = Nombres.PATRON, message = Nombres.MENSAJE) String nombre) {
 		service.eliminarTopico(nombre);
 		return ResponseEntity.noContent().build();
+	}
+
+	// ---------- Brokers ----------
+
+	@GetMapping("/brokers")
+	public List<BrokerInfo> listarBrokers() {
+		return service.listarBrokers();
+	}
+
+	@GetMapping("/brokers/{id}/config")
+	public Map<String, String> configBroker(@PathVariable int id) {
+		return service.configBroker(id);
+	}
+
+	@PutMapping("/brokers/{id}/config")
+	public Map<String, String> modificarConfigBroker(@PathVariable int id, @Valid @RequestBody ModificarConfigRequest req) {
+		return service.modificarConfigBroker(id, req.configuraciones());
 	}
 
 	// ---------- Consumer groups ----------
