@@ -1,0 +1,33 @@
+$ aws cognito-idp describe-user-pool --user-pool-id us-east-1_Yc4AtFE2b
+--------------------------
+|    DescribeUserPool    |
++------------------------+
+|  dsy1107-matias-araos  |
+|  us-east-1_Yc4AtFE2b   |
+|  None                  |
+|  4                     |
++------------------------+
+$ aws cognito-idp list-users (email, estado)
+-------------------------------------------------
+|                   ListUsers                   |
++-------------------------+-------------+-------+
+|  lector@pedidos360.com  |  CONFIRMED  |  True |
+|  editor@pedidos360.com  |  CONFIRMED  |  True |
+|  admin@pedidos360.com   |  CONFIRMED  |  True |
+|  cliente@pedidos360.com |  CONFIRMED  |  True |
++-------------------------+-------------+-------+
+$ aws cognito-idp list-groups
+clientes	lectores	editores	administradores
+$ aws cognito-idp describe-user-pool-client (OAuth)
+callback:
+- http://localhost:5173
+- http://localhost:5173/
+- https://main.d1yyol1q09itfn.amplifyapp.com
+- https://main.d1yyol1q09itfn.amplifyapp.com/
+flujos:
+- code
+scopes:
+- aws.cognito.signin.user.admin
+- email
+- openid
+- profile

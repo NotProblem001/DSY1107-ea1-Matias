@@ -1,0 +1,9 @@
+$ curl https://i1jiajhhc6.execute-api.us-east-1.amazonaws.com/publico/datos
+{"estado":"OK","sistema":"Pedidos360","autorizado":false,"mensaje":"Ruta pública de demostración y contraste de Pedidos360 (sin autenticación)","timestamp":"2026-12-16T07:29:19.685736181"}
+HTTP 200
+$ curl https://i1jiajhhc6.execute-api.us-east-1.amazonaws.com/pedidos   (sin token)
+{"message":"Unauthorized"}
+HTTP 401
+$ curl -H 'Authorization: Bearer <token-alterado>' https://i1jiajhhc6.execute-api.us-east-1.amazonaws.com/pedidos
+{"message":"Unauthorized"}
+HTTP 401

@@ -1,0 +1,20 @@
+$ cd backend && ./mvnw test
+Tests run: 7, Failures: 0, Errors: 0, Skipped: 0 -- com.DSY1107.cloudnative.CloudnativeApplicationTests
+Tests run: 3, Failures: 0, Errors: 0, Skipped: 0 -- com.DSY1107.cloudnative.messaging.PedidoEventPublisherTest
+$ cd messaging/pedidos-mensajeria-ms && ./mvnw test
+Tests run: 3, Failures: 0, Errors: 0, Skipped: 0 -- com.DSY1107.mensajeria.config.FiltroOrigenTest
+Tests run: 6, Failures: 0, Errors: 0, Skipped: 0 -- com.DSY1107.mensajeria.consumer.ConfirmacionManualTest
+$ cd messaging/rabbit-admin-ms && ./mvnw test
+Tests run: 3, Failures: 0, Errors: 0, Skipped: 0 -- com.DSY1107.rabbitadmin.config.FiltroOrigenTest
+Tests run: 7, Failures: 0, Errors: 0, Skipped: 0 -- com.DSY1107.rabbitadmin.controller.RabbitAdminControllerTest
+$ cd streaming/pedidos-streaming-ms && ./mvnw test
+Tests run: 3, Failures: 0, Errors: 0, Skipped: 0 -- com.DSY1107.streaming.config.FiltroOrigenTest
+Tests run: 3, Failures: 0, Errors: 0, Skipped: 0 -- com.DSY1107.streaming.config.PedidoPartitionerTest
+Tests run: 1, Failures: 0, Errors: 0, Skipped: 0 -- com.DSY1107.streaming.consumer.RegistroStreamingTest
+Tests run: 12, Failures: 0, Errors: 0, Skipped: 0 -- com.DSY1107.streaming.controller.KafkaAdminControllerTest
+$ cd frontend && npm run build && npm test
+✓ 45 modules transformed.
+✓ built in 611ms
+ℹ tests 5
+ℹ pass 5
+ℹ fail 0

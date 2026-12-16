@@ -1,0 +1,40 @@
+1. Cluster
+  [OK]  3 nodos en el cluster
+2. Topologia (3 colas + 3 DLQ quorum, exchanges topic y direct)
+  [OK]  notificaciones.queue quorum
+  [OK]  notificaciones.dlq quorum
+  [OK]  tickets.queue quorum
+  [OK]  tickets.dlq quorum
+  [OK]  documentos.queue quorum
+  [OK]  documentos.dlq quorum
+  [OK]  exchange pedidos.eventos:topic
+  [OK]  exchange pedidos.documentos:direct
+  [OK]  exchange pedidos.dlx:direct
+3. Camino feliz: ACK
+  [OK]  evento aceptado (202)
+  [OK]  tickets ACK
+  [OK]  documentos ACK
+  [OK]  notificaciones ACK
+4. Error transitorio: 3 reintentos y luego NACK -> DLQ
+  [OK]  3 reintentos
+  [OK]  NACK sin requeue
+  [OK]  pedido 102 auditado en la DLQ
+5. Error permanente: REJECT directo a DLQ
+  [OK]  REJECT sin requeue
+  [OK]  pedido 103 auditado en la DLQ
+6. Validacion del productor
+  [OK]  evento invalido -> 400
+7. Administrador RabbitMQ
+  [OK]  POST /exchanges (headers) 201
+  [OK]  POST /queues 201
+  [OK]  cola duplicada 409
+  [OK]  nombre vacio 400
+  [OK]  POST /bindings 201
+  [OK]  binding a exchange inexistente 404
+  [OK]  DELETE /bindings 204
+  [OK]  GET /queues/demo.queue 200
+  [OK]  DELETE /queues 204
+  [OK]  DELETE cola inexistente 404
+  [OK]  DELETE /exchanges 204
+
+RESULTADO: todo OK

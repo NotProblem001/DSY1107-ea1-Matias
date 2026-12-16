@@ -1,0 +1,9 @@
+$ (clic en "Iniciar sesión con Hosted UI") → redirección a Cognito
+https://dsy1107-matias-araos.auth.us-east-1.amazoncognito.com/login
+  response_type = code
+  client_id = 24betk5pns09eaflqlild1pr1v
+  redirect_uri = https://main.d1yyol1q09itfn.amplifyapp.com/
+  scope = openid email profile aws.cognito.signin.user.admin
+  state = qv0aq_v4DF9Zd4Orcb410Q
+  code_challenge = iiXlj0Apd-FJwXwf0PUwiRbW92NqxZurQRku0jBe8h8
+  code_challenge_method = S256

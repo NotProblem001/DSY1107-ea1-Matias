@@ -1,0 +1,30 @@
+$ docker compose ps   (messaging/)
+NAME                    STATUS
+pedidos-mensajeria-ms   Up 27 minutes
+rabbit-admin-ms         Up 27 minutes
+rabbitmq-1              Up 28 minutes (healthy)
+rabbitmq-2              Up 28 minutes (healthy)
+rabbitmq-3              Up 28 minutes (healthy)
+$ rabbitmqctl cluster_status (nodos en ejecucion)
+Running Nodes
+  rabbit@rabbitmq-1
+  rabbit@rabbitmq-2
+  rabbit@rabbitmq-3
+$ GET /api/queues   (nombre, tipo, DLX, routing key de DLQ, nodos)
+documentos.dlq           quorum  dlx=-            dlk=-                    miembros=3
+documentos.queue         quorum  dlx=pedidos.dlx  dlk=documentos.dead      miembros=3
+notificaciones.dlq       quorum  dlx=-            dlk=-                    miembros=3
+notificaciones.queue     quorum  dlx=pedidos.dlx  dlk=notificaciones.dead  miembros=3
+tickets.dlq              quorum  dlx=-            dlk=-                    miembros=3
+tickets.queue            quorum  dlx=pedidos.dlx  dlk=tickets.dead         miembros=3
+$ GET /api/exchanges   (propios)
+pedidos.dlx            direct
+pedidos.documentos     direct
+pedidos.eventos        topic
+$ GET /api/bindings
+pedidos.dlx            --[documentos.dead]--> documentos.dlq
+pedidos.dlx            --[notificaciones.dead]--> notificaciones.dlq
+pedidos.dlx            --[tickets.dead]--> tickets.dlq
+pedidos.documentos     --[documento.factura]--> documentos.queue
+pedidos.eventos        --[pedido.#]--> notificaciones.queue
+pedidos.eventos        --[pedido.creado]--> tickets.queue

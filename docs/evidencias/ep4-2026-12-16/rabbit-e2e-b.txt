@@ -1,0 +1,19 @@
+5. Error permanente: REJECT directo a DLQ
+  [OK]  REJECT sin requeue
+  [OK]  pedido 103 auditado en la DLQ
+6. Validacion del productor
+  [OK]  evento invalido -> 400
+7. Administrador RabbitMQ
+  [OK]  POST /exchanges (headers) 201
+  [OK]  POST /queues 201
+  [OK]  cola duplicada 409
+  [OK]  nombre vacio 400
+  [OK]  POST /bindings 201
+  [OK]  binding a exchange inexistente 404
+  [OK]  DELETE /bindings 204
+  [OK]  GET /queues/demo.queue 200
+  [OK]  DELETE /queues 204
+  [OK]  DELETE cola inexistente 404
+  [OK]  DELETE /exchanges 204
+
+RESULTADO: todo OK
